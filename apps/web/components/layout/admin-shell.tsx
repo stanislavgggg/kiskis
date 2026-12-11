@@ -55,14 +55,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip md:grid md:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="hidden border-r bg-card p-4 md:block">
         <Link href="/admin" className="mb-6 block px-3" aria-label={t('common.appName')}>
           <Wordmark name={t('common.appName')} />
         </Link>
         <AdminNav />
       </aside>
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 max-w-full flex-col">
         <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur md:hidden">
           <Dialog open={open} onOpenChange={setOpen}>
             <Button variant="ghost" size="icon" onClick={() => setOpen(true)}>
@@ -76,7 +76,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </Dialog>
           <Wordmark name={t('common.appName')} />
         </header>
-        <main className="mx-auto w-full max-w-[1200px] flex-1 p-4 md:p-6">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1200px] flex-1 p-4 md:p-6">{children}</main>
       </div>
     </div>
   );
