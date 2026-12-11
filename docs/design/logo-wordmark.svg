@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" role="img" aria-label="LastPick">
-  <title>LastPick</title>
-  <g fill="none" stroke="#B6F23A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="22" cy="24" r="16"/>
-  </g>
-  <circle cx="22" cy="24" r="6" fill="#B6F23A"/>
-  <text x="48" y="33" font-family="Inter, system-ui, sans-serif" font-size="28" font-weight="800" letter-spacing="-0.5" fill="#F2F4F7">Last<tspan fill="#B6F23A">Pick</tspan></text>
-</svg>
