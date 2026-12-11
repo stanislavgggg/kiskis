@@ -22,25 +22,20 @@ export class ApiClientError extends Error {
 
 export interface ApiResult<T> {
   data: T;
-  /** Серверное время (Clock.now()) по `X-Server-Now`, fallback — `Date` (epoch ms). */
+  /** Серверное время (Clock.now()) по `X-Server-Now` (epoch ms); `null`, если заголовка нет/он невалиден — смещение часов не меняется. */
   serverNow: number | null;
 }
 
 /**
- * Серверное время из заголовков ответа: `X-Server-Now` (ISO, валидируется схемой контракта);
- * `Date` — только если `X-Server-Now` отсутствует или невалиден.
+ * Серверное время из `X-Server-Now` (ISO, валидируется схемой контракта). Нет заголовка или он
+ * невалиден — `null`. HTTP `Date` для игровых дедлайнов не используется (API_CONTRACT, GGG-30).
  */
 export function parseServerNow(headers: Headers): number | null {
   const raw = headers.get(SERVER_NOW_HEADER);
-  if (raw) {
-    const parsed = serverNowHeaderSchema.safeParse(raw);
-    if (parsed.success) {
-      const ms = Date.parse(parsed.data);
-      if (!Number.isNaN(ms)) return ms;
-    }
-  }
-  const date = headers.get('date');
-  const ms = date ? Date.parse(date) : NaN;
+  if (!raw) return null;
+  const parsed = serverNowHeaderSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const ms = Date.parse(parsed.data);
   return Number.isNaN(ms) ? null : ms;
 }
 
