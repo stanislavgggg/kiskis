@@ -315,6 +315,22 @@ describe.skipIf(!hasDb)('admin: matches — импорт из SportsProvider', (
     await expectError(await imp(window), 404, 'NOT_FOUND');
     expect(await auditRows()).toHaveLength(0);
   });
+
+  it('сбой провайдера → 502 PROVIDER_ERROR (не 404 «нет провайдера»), данные не меняются', async () => {
+    const failing: SportsProvider = {
+      providerName: () => 'fail',
+      fetchFixtures: async () => {
+        throw new ProviderError('upstream 500');
+      },
+      fetchByExternalIds: async () => [],
+    };
+    useTestDeps(clock, failing);
+    const res = await imp(window);
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('PROVIDER_ERROR');
+    expect(await db.match.count()).toBe(0);
+    expect(await auditRows()).toHaveLength(0);
+  });
 });
 
 describe.skipIf(!hasDb)('admin: matches — cancel', () => {
