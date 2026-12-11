@@ -34,8 +34,10 @@ function TelegramWidget({
   onAuth: (u: TelegramUser) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const cb = useRef(onAuth);
+  cb.current = onAuth;
   useEffect(() => {
-    window.onLastPickTelegramAuth = onAuth;
+    window.onLastPickTelegramAuth = (u) => cb.current(u);
     const el = ref.current;
     if (!el) return;
     const s = document.createElement('script');
@@ -51,7 +53,7 @@ function TelegramWidget({
       el.innerHTML = '';
       delete window.onLastPickTelegramAuth;
     };
-  }, [botUsername, onAuth]);
+  }, [botUsername]);
   return <div ref={ref} data-testid="telegram-widget" className="flex justify-center" />;
 }
 
@@ -95,13 +97,17 @@ export function SignInForm({
 
   const onTelegram = async (u: TelegramUser) => {
     setError(null);
-    const res = await signIn('telegram', {
-      ...Object.fromEntries(Object.entries(u).map(([k, v]) => [k, String(v)])),
-      callbackUrl,
-      redirect: false,
-    });
-    if (res?.error) setError('CredentialsSignin');
-    else window.location.assign(callbackUrl);
+    try {
+      const res = await signIn('telegram', {
+        ...Object.fromEntries(Object.entries(u).map(([k, v]) => [k, String(v)])),
+        callbackUrl,
+        redirect: false,
+      });
+      if (res?.error) setError('CredentialsSignin');
+      else window.location.assign(callbackUrl);
+    } catch {
+      setError('default');
+    }
   };
 
   const none = !providers.email && !providers.google && !(providers.telegram && telegramBot);
