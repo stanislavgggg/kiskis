@@ -5,7 +5,7 @@ const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@kiskis/shared', '@kiskis/db', '@kiskis/engine'],
-  serverExternalPackages: ['@prisma/client'],
+  serverExternalPackages: ['@prisma/client', 'bullmq', 'ioredis'],
 };
 
 export default withNextIntl(nextConfig);

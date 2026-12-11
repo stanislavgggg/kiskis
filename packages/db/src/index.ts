@@ -8,3 +8,4 @@ export function getPrisma(): PrismaClient {
   globalForPrisma.prisma ??= new PrismaClient();
   return globalForPrisma.prisma;
 }
+export * from './bootstrapAdmin';

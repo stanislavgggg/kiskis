@@ -9,13 +9,16 @@ import {
   type SportsProvider,
   type SyncResult,
 } from '@kiskis/engine';
-import { isSimulatorEnabled, type AppEnv, type Clock } from '@kiskis/shared';
+import {
+  SYNC_JOB,
+  TICK_JOB,
+  TICK_QUEUE,
+  isSimulatorEnabled,
+  type AppEnv,
+  type Clock,
+} from '@kiskis/shared';
 
-export const TICK_QUEUE = 'tick';
-/** Закрытие приёма и расчёт раундов (также ставится симулятором при сдвиге времени). */
-export const TICK_JOB = 'tick';
-/** Синк матчей из SportsProvider. */
-export const SYNC_JOB = 'sync';
+export { SYNC_JOB, TICK_JOB, TICK_QUEUE };
 
 export interface WorkerDeps {
   db: Db;
