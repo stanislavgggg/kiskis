@@ -7,6 +7,8 @@ export const configSchema = z.object({
   APP_ENV: z.enum(APP_ENVS),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
+  /** Ключ API-Sports (только env, в репо не хранится). Не нужен на staging/preview (fake-провайдер). */
+  API_SPORTS_KEY: z.string().min(1).optional(),
 });
 
 export type Config = z.infer<typeof configSchema>;
@@ -76,3 +78,40 @@ export function enabledAuthProviders(a: AuthEnv): AuthProvidersConfig {
 
 /** Срок жизни magic link, секунды (24 ч, дефолт Auth.js). */
 export const MAGIC_LINK_MAX_AGE_SECONDS = 86400;
+
+/**
+ * Хранилище логотипов матчей (`POST /api/admin/uploads/logo`). Секреты — только из env.
+ * Без `S3_BUCKET` файлы пишутся в локальный том `UPLOADS_DIR` и раздаются через `GET /api/uploads/logos/:name`.
+ * С `S3_BUCKET` — в S3-совместимое хранилище; `S3_PUBLIC_BASE_URL` — публичный префикс URL объектов.
+ */
+export const storageEnvSchema = z
+  .object({
+    UPLOADS_DIR: z.string().min(1).default('./.uploads'),
+    S3_BUCKET: z.string().min(1).optional(),
+    S3_REGION: z.string().min(1).default('auto'),
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    S3_PUBLIC_BASE_URL: z.string().url().optional(),
+    S3_FORCE_PATH_STYLE: z.enum(['true', 'false']).default('false'),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.S3_BUCKET) return;
+    for (const k of ['S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'S3_PUBLIC_BASE_URL'] as const) {
+      if (!v[k])
+        ctx.addIssue({ code: 'custom', path: [k], message: `${k} is required with S3_BUCKET` });
+    }
+  });
+export type StorageEnv = z.infer<typeof storageEnvSchema>;
+
+export function loadStorageEnv(env: Record<string, string | undefined> = process.env): StorageEnv {
+  const clean = Object.fromEntries(
+    Object.entries(env).filter(([, v]) => v !== undefined && v !== ''),
+  );
+  const parsed = storageEnvSchema.safeParse(clean);
+  if (!parsed.success) {
+    const details = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Invalid storage configuration: ${details}`);
+  }
+  return parsed.data;
+}

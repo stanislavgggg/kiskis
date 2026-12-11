@@ -94,7 +94,7 @@ Mobile-first.
 | **5. Payouts Queue** | Email, Crypto Wallet Address, Amount + Asset (`USDT`), Status (PENDING / PAID), отметка PAID после ручной отправки |
 | **6. Tracking Links** | Campaign Name, URL (`/r/:code`), Unique Clicks, Unique Registrations, `qualifiedCount` |
 
-Каждое админ-действие, меняющее данные игры (создание/отмена/override матча, раунды, бан, отметка выплаты и др.), должно быть отслеживаемым (кто и когда). Реализация — журнал `AdminAuditLog` (запись в той же транзакции, что и действие) + эндпоинт чтения `GET /api/admin/audit` (см. `API_CONTRACT.md` §6). Журнал аудита — не экономика очков и не конфиг.
+Каждое админ-действие, меняющее данные игры (создание/отмена/override матча, раунды, бан, отметка выплаты и др.), должно быть отслеживаемым (кто и когда). Реализация — журнал `AdminAuditLog` (запись в той же транзакции, что и действие; единственное исключение — импорт матчей от провайдера, его запись пишется сразу после импорта, см. `API_CONTRACT.md` §6 «Аудит») + эндпоинт чтения `GET /api/admin/audit` (см. `API_CONTRACT.md` §6). Журнал аудита — не экономика очков и не конфиг.
 
 ## 5. Что сознательно вырезано из MVP (v2 или удалено)
 Аудит админки Išlikimas: 18 разделов → 6.
@@ -165,5 +165,6 @@ GGG-8: `User.displayName` (ник) + `displayNameKey` (lower-case, `@unique` —
 8. **Статусы провайдера (уточнение CTO).** cancelled / abandoned / awarded без результата → `CANCELLED` (никто не выбывает). postponed / suspended: если новое время начала известно и не позже исходного `startsAt` + 48 ч — матч остаётся `SCHEDULED` с новым `startsAt` (исходное время сохраняется в `Match.originalStartsAt` при первом переносе); если новый `startsAt` раньше `lockAt` раунда — раунд получает `needsAdminDecision = true` (не закрывается и не рассчитывается до переноса админом, п.3); иначе (позже 48 ч или время неизвестно) → `CANCELLED`. Порог 48 ч — константа типизированного конфига `packages/shared`. Матч, ставший `CANCELLED` по синку, синк больше не меняет; вернуть его может только админ через override.
 9. ~~Счёт матча и ничья по видам спорта~~ — закрыт решениями §7 п.1, п.3, п.6.
 10. **Лидерборд** — только по турниру. Публичное имя — ник `User.displayName` (nullable, 3–24 символа `[A-Za-z0-9_]`, уникальный без учёта регистра, `PATCH /api/me`); если пусто — `Player-<первые 6 символов id>`. Email не отдаётся и не маскируется.
+11. **`APP_ENV` обязателен (GGG-34).** Допустимы только `development|staging|preview|production`; при отсутствующем или невалидном значении web и worker не стартуют (fail-fast `loadConfig`), дефолта нет. Симулятор и fake-провайдер — только при `staging|preview`.
 
 **Auth.** Выбрана **Auth.js v5** (`next-auth`) + `@auth/prisma-adapter` (из вариантов AGENTS.md §2). Провайдеры: email (magic link), Google, Telegram Login (Credentials-провайдер с проверкой подписи Telegram). Стратегия сессии — JWT (требование Credentials-провайдера); `role`/`isBanned` по-прежнему читаются из БД на каждом запросе. Детали — `API_CONTRACT.md` §1.

@@ -10,9 +10,10 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "vitest run --no-file-parallelism",
     "db:generate": "pnpm --filter @kiskis/db generate",
-    "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma"
+    "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
+    "bootstrap:admin": "tsx packages/db/src/bootstrapAdminCli.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
@@ -21,6 +22,7 @@
     "eslint-config-prettier": "^10.0.0",
     "prettier": "^3.3.0",
     "prisma": "^6.0.0",
+    "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.0.0",
     "vitest": "^3.0.0"

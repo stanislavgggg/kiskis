@@ -54,7 +54,7 @@
 
 ### BE-11. Забаненный игрок среди победителей (SPEC §9 п.7)
 - [ ] **Шаги:** после `seed` забанить `users.p7` (WINNER в `tFinished`, `Payout` `PENDING`); вызвать `mark-paid` для `payouts.p7`; через `login-as` за `users.p8` (второй WINNER, без кошелька) указать кошелёк. Затем забанить `p8`.
-- [ ] **Приёмка:** `p7` — `ELIMINATED`, `eliminationReason = BAN`; `payouts.p7` удалена в той же транзакции, одна запись `USER_BAN` с `meta.deletedPayoutIds`; `mark-paid` — 404 `NOT_FOUND`; выплата `p8` создана с `amount = 50.00` (не 100.01 — перераспределения нет); после бана `p8` его `PENDING`-выплата тоже удалена. `PAID`-выплата при бане не удаляется (unit-тест).
+- [ ] **Приёмка:** `p7` — `ELIMINATED`, `eliminationReason = BAN`; `payouts.p7` удалена в той же транзакции, одна запись `USER_BAN` с `meta.deletedPayoutIds`; `mark-paid` — 404 `NOT_FOUND`; выплата `p8` создана с `amount = 50.00` (не 100.01 — перераспределения нет); после бана `p8` его `PENDING`-выплата тоже удалена. `PAID`-выплата при бане не удаляется (unit-тест). Гонка `mark-paid` с баном (unit/API-тест: бан коммитится между чтением выплаты и отметкой) — 409 `PAYOUT_USER_BANNED`, не `ALREADY_PAID`; выплата не `PAID`, записи `PAYOUT_MARK_PAID` нет.
 
 ### BE-12. skillScore
 - [ ] **Шаги:** отправить прогноз с `skillScore` `2-0` (футбол) и `101-98` (баскетбол), без него и с некорректным значением (`abc`, `<script>`, `1000-0`, `100-100` для баскетбола); затем рассчитать раунд, где два выживших отличаются только точным счётом.
@@ -75,20 +75,21 @@
 - [ ] **Приёмка:** 403 `NOT_PARTICIPANT`; 422 `ENTRY_ELIMINATED`; 422 `MATCH_NOT_IN_ROUND`; 422 `MATCH_NOT_PREDICTABLE`; при ошибке в пакете не сохраняется ни один элемент.
 
 ### BE-16. Инвариант `lockAt` и состав раунда
-- [ ] **Шаги:** поставить `lockAt` позже начала самого раннего матча раунда; добавить в раунд матч со `startsAt < lockAt`; задать состав из 0 и из 6 матчей; добавить матч `BASKETBALL` в раунд FOOTBALL-турнира; изменить `lockAt` или состав у `LOCKED`- и у `SETTLED`-раунда (`tRunR1`).
-- [ ] **Приёмка:** 422 `LOCK_AFTER_KICKOFF`; 422 `LOCK_AFTER_KICKOFF`; 400 `VALIDATION_ERROR` (допустимо 1–5); 422 `SPORT_MISMATCH`; 409 `ROUND_NOT_EDITABLE` для `LOCKED` и `SETTLED`; данные не изменились.
+- [ ] **Шаги:** поставить `lockAt` позже начала самого раннего матча раунда; добавить в раунд матч со `startsAt < lockAt`; задать состав из 0 и из 6 матчей; добавить матч `BASKETBALL` в раунд FOOTBALL-турнира; изменить `lockAt` или состав у `LOCKED`- и у `SETTLED`-раунда (`tRunR1`); задать состав `tRunR2` = `r2m1`, `r2m2` + матч раунда `tOpenR1` (id — из `GET /api/admin/matches?roundId=<tOpenR1>`; по спорту, времени и статусу он допустим, мешает только чужой раунд); создать в `tOpen` раунд с `index = 1` (занят `tOpenR1`), в т.ч. двумя параллельными запросами с новым `index = 2`.
+- [ ] **Приёмка:** 422 `LOCK_AFTER_KICKOFF`; 422 `LOCK_AFTER_KICKOFF`; 400 `VALIDATION_ERROR` (допустимо 1–5); 422 `SPORT_MISMATCH`; 409 `ROUND_NOT_EDITABLE` для `LOCKED` и `SETTLED`; 409 `MATCH_IN_OTHER_ROUND` (составы `tRunR2` и `tOpenR1` не изменились); 409 `ROUND_INDEX_TAKEN`; из параллельных — один 200 и один 409 `ROUND_INDEX_TAKEN` (не 500); данные не изменились, лишних записей журнала нет.
 
 ### BE-17. Синк провайдера не затирает ручное решение
 - [ ] **Шаги:** на preview (fake-провайдер): `PUT /api/staging/simulator/provider/fixtures/fake-1` со `status = FINISHED, winner = HOME`; `POST .../provider/sync`; админ делает `override` `matches.fake1` на `winner = AWAY`; снова задать у провайдера `winner = HOME` и вызвать `sync`; отдельно — `cancel` другого импортированного матча и `sync`.
 - [ ] **Приёмка:** после первого `sync` матч `FINISHED/HOME`; после override — `AWAY`; второй `sync` возвращает `skippedOverridden ≥ 1`, матч остался `AWAY` (и отменённый остался `CANCELLED`); дубля по `provider + externalId` нет.
 
 ### BE-18. Журнал админ-действий
-- [ ] **Шаги:** выполнить по одному действию: создать турнир, создать раунд, задать состав раунда, перенести раунд, создать матч, отменить его **дважды**, override, бан **дважды**, разбан, отметить PAID, вручную завершить турнир, создать трекинг-ссылку, загрузить логотип, выставить результат через `simulator/matches/:id/result`; открыть `GET /api/admin/audit?entityId=...`.
-- [ ] **Приёмка:** на каждое действие ровно одна запись с верными `actor`, `action` (`TOURNAMENT_CREATE`, `ROUND_CREATE`, `ROUND_MATCHES_SET`, `ROUND_POSTPONE`, `MATCH_CREATE`, `MATCH_CANCEL`, `MATCH_OVERRIDE`, `USER_BAN`, `USER_UNBAN`, `PAYOUT_MARK_PAID`, `TOURNAMENT_STATUS`, `TRACKING_LINK_CREATE`), `entityType`, `entityId`, `createdAt` (время `Clock`); повторные `cancel` и `ban` новых записей не дают; загрузка логотипа записи не даёт (исключение контракта); действие симулятора записано с `actorId` админа и `meta.via = "simulator"`; в `meta` нет `email`/`walletAddress`/`lastIp`/`deviceHash`; игрок получает 403 на `/api/admin/audit`.
+- [ ] **Шаги:** выполнить по одному действию: создать турнир, создать раунд, задать состав раунда, перенести раунд, создать матч, отменить его **дважды**, override, бан **дважды**, разбан, отметить PAID, вручную завершить турнир, создать трекинг-ссылку, загрузить логотип, выставить результат через `simulator/matches/:id/result`, завести у fake-провайдера новую фикстуру (`PUT /api/staging/simulator/provider/fixtures/fake-audit`) и импортировать матчи `POST /api/admin/matches/import` **дважды** с тем же телом (диапазон `from`–`to` покрывает её `startsAt`); открыть `GET /api/admin/audit?entityId=...`.
+- [ ] **Приёмка:** на каждое действие ровно одна запись с верными `actor`, `action` (`TOURNAMENT_CREATE`, `ROUND_CREATE`, `ROUND_MATCHES_SET`, `ROUND_POSTPONE`, `MATCH_CREATE`, `MATCH_CANCEL`, `MATCH_OVERRIDE`, `USER_BAN`, `USER_UNBAN`, `PAYOUT_MARK_PAID`, `TOURNAMENT_STATUS`, `TRACKING_LINK_CREATE`, `MATCH_IMPORT`), `entityType`, `entityId`, `createdAt` (время `Clock`); повторные `cancel` и `ban` новых записей не дают; первый импорт с изменениями — одна запись `MATCH_IMPORT` с `meta.matchIds`, второй (без изменений) — записи нет; загрузка логотипа записи не даёт (исключение контракта); действие симулятора записано с `actorId` админа и `meta.via = "simulator"`; в `meta` нет `email`/`walletAddress`/`lastIp`/`deviceHash`; игрок получает 403 на `/api/admin/audit`.
 
 ### BE-19. Доступ к симулятору
-- [ ] **Шаги:** на preview вызвать `/api/staging/simulator/*` админом, игроком и анонимом; в Vitest поднять обработчики с `APP_ENV=production` и без `APP_ENV`.
-- [ ] **Приёмка:** админ — 200, игрок — 403, аноним — 401; при `production`/без `APP_ENV` любой путь симулятора — 404 даже для админа.
+- [ ] **Шаги:** на preview вызвать `/api/staging/simulator/*` админом, игроком и анонимом; в Vitest поднять обработчики с `APP_ENV=production` и `APP_ENV=development`.
+- [ ] **Приёмка:** админ — 200, игрок — 403, аноним — 401; при `production`/`development` любой путь симулятора — 404 даже для админа.
+- [ ] **Конфиг (fail-fast):** без `APP_ENV` или с невалидным значением (напр. `qa`, `Staging`) `loadConfig` бросает ошибку с упоминанием `APP_ENV` (unit-тест `packages/shared/src/config.test.ts`, оба случая) — процесс web/worker не стартует. HTTP-проверки для этого случая нет.
 
 ### BE-20. KPI Dashboard
 - [ ] **Шаги:** вызвать `seed` (ставит `Clock` на `2027-03-10T12:00:00Z`), сразу открыть `GET /api/admin/dashboard`.
@@ -99,8 +100,8 @@
 - [ ] **Приёмка:** код сгенерирован; 409 `DUPLICATE_CODE`; удаление — 200 и 409 `TRACKING_LINK_IN_USE`; неизвестный код — редирект без изменения счётчиков.
 
 ### BE-22. Загрузка логотипа
-- [ ] **Шаги:** загрузить PNG до 1 МБ, SVG, PNG больше 1 МБ, не-админом.
-- [ ] **Приёмка:** 200 с `url`; 400; 400; 403.
+- [ ] **Шаги:** загрузить PNG до 1 МБ, SVG, PNG больше 1 МБ, не-админом; файл больше 1 МБ + 64 КБ без заголовка `Content-Length` (`Transfer-Encoding: chunked`). Затем анонимно открыть полученный `url` (`GET /api/uploads/logos/<name>`), а также `GET /api/uploads/logos/../x.png`, `.../<32 hex>.svg` и несуществующее имя.
+- [ ] **Приёмка:** 200 с `url`; 400; 400; 403; chunked — 400 `VALIDATION_ERROR`, файл не сохранён. `GET` по `url` — 200, `Content-Type` = тип файла, есть `X-Content-Type-Options: nosniff` и `Content-Security-Policy: default-src 'none'; sandbox`; кривые и несуществующие имена — 404 `NOT_FOUND`.
 
 ### BE-23. Победитель: последний выживший и делёж (SPEC §9 п.1–2)
 - [ ] **Шаги (а):** после `seed` в `tRunR2` `p1` угадывает оба матча, `p2` ошибается в `r2m1`; симулятором завершить матчи и рассчитать раунд; затем за `p1` `PATCH /api/me` с кошельком.
@@ -143,6 +144,10 @@
 ### BE-30. Автоматический старт турнира при закрытии приёма
 - [ ] **Шаги:** после `seed` сдвинуть `Clock` на `now + 4h + 1s` (`lockAt` `tBasketR1`).
 - [ ] **Приёмка:** `tBasketR1` — `LOCKED`, `tOpenBasket` — `RUNNING`; `join` в `tOpenBasket` — 409 `TOURNAMENT_NOT_OPEN`; `tOpen` остаётся `OPEN`.
+
+### BE-31. Импорт матчей: сбой провайдера
+- [ ] **Шаги:** в Vitest вызвать `POST /api/admin/matches/import` с провайдером-заглушкой, который бросает `ProviderError` (HTTP не-2xx / ошибки в теле); отдельно — без зарегистрированного провайдера (production без `API_SPORTS_KEY`); на preview — импорт с `to < from`.
+- [ ] **Приёмка:** 502 `{ error: { code: "PROVIDER_ERROR" } }` без деталей провайдера, матчи и журнал не изменились; без провайдера — 404 `NOT_FOUND`; `to < from` — 400 `VALIDATION_ERROR`.
 
 ## Контур 2 — Frontend / E2E QA (Playwright, пользовательские пути)
 

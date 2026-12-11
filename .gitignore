@@ -46,7 +46,7 @@ pnpm-debug.log*
 *.tsbuildinfo
 
 # uploads (local dev only; prod uses object storage)
-uploads/
+/uploads/
 public/uploads/
 
 # editors / OS
@@ -59,3 +59,4 @@ Thumbs.db
 # vercel / railway local
 .vercel/
 .railway/
+.uploads/

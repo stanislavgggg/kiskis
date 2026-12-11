@@ -80,6 +80,8 @@ export const adminRoundSchema = z.object({
   status: roundStatusSchema,
   needsAdminDecision: z.boolean(),
   postponedAt: isoDate.nullable(),
+  /** Состав раунда (1–5 матчей), порядок по `startsAt`. */
+  matchIds: z.array(z.string()),
 });
 
 // ---- Matches ----
@@ -95,6 +97,53 @@ export const adminMatchesQuerySchema = paginationQuerySchema.extend({
   roundId: cuid.optional(),
   unassigned: z.enum(['true', 'false']).optional(),
 });
+/** Путь локально хранимых логотипов (раздаёт `GET /api/uploads/logos/:name`). */
+export const LOGO_PATH_PREFIX = '/api/uploads/logos/';
+/** URL логотипа: http(s) либо путь загруженного через `uploads/logo` файла (javascript:/data: запрещены). */
+export const logoUrlSchema = z
+  .string()
+  .max(500)
+  .refine(
+    (v) => {
+      if (v.startsWith(LOGO_PATH_PREFIX)) return !v.includes('..') && !/\s/.test(v);
+      try {
+        const u = new URL(v);
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Invalid logo URL' },
+  );
+export const adminMatchSchema = z.object({
+  id: z.string(),
+  roundId: z.string().nullable(),
+  source: matchSourceSchema,
+  provider: z.string().nullable(),
+  externalId: z.string().nullable(),
+  sport: sportSchema,
+  league: z.string(),
+  home: z.string(),
+  away: z.string(),
+  homeLogoUrl: z.string().nullable(),
+  awayLogoUrl: z.string().nullable(),
+  startsAt: isoDate,
+  status: matchStatusSchema,
+  winner: pickSchema.nullable(),
+  homeScore: z.number().int().nullable(),
+  awayScore: z.number().int().nullable(),
+  overriddenBy: z.string().nullable(),
+  overriddenAt: isoDate.nullable(),
+});
+export const adminMatchesResponseSchema = pageSchema(adminMatchSchema);
+export const adminMatchImportResponseSchema = z.object({
+  created: z.number().int(),
+  updated: z.number().int(),
+  skippedOverridden: z.number().int(),
+  skippedLocked: z.number().int(),
+  matchIds: z.array(z.string()),
+});
+
 export const adminMatchCreateSchema = z
   .object({
     sport: sportSchema,
@@ -102,12 +151,17 @@ export const adminMatchCreateSchema = z
     home: z.string().trim().min(1).max(120),
     away: z.string().trim().min(1).max(120),
     startsAt: isoDate,
-    homeLogoUrl: z.string().url().max(500).optional(),
-    awayLogoUrl: z.string().url().max(500).optional(),
+    homeLogoUrl: logoUrlSchema.optional(),
+    awayLogoUrl: logoUrlSchema.optional(),
   })
   .strict();
 export const adminMatchPatchSchema = adminMatchCreateSchema
+  .extend({
+    homeLogoUrl: logoUrlSchema.nullable().optional(),
+    awayLogoUrl: logoUrlSchema.nullable().optional(),
+  })
   .partial()
+  .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Empty patch' });
 export const adminMatchImportSchema = z
   .object({
@@ -172,6 +226,9 @@ export const adminPayoutSchema = z.object({
   status: payoutStatusSchema,
   paidAt: isoDate.nullable(),
   isBanned: z.boolean(),
+});
+export const adminPayoutsQuerySchema = paginationQuerySchema.extend({
+  status: payoutStatusSchema.optional(),
 });
 export const adminPayoutsResponseSchema = pageSchema(adminPayoutSchema);
 

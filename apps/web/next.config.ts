@@ -4,8 +4,8 @@ import type { NextConfig } from 'next';
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@kiskis/shared', '@kiskis/db'],
-  serverExternalPackages: ['@prisma/client'],
+  transpilePackages: ['@kiskis/shared', '@kiskis/db', '@kiskis/engine'],
+  serverExternalPackages: ['@prisma/client', 'bullmq', 'ioredis'],
   webpack: (config, { isServer, webpack }) => {
     // Клиентский бандл импортирует Zod-схемы из барреля @kiskis/shared, куда входит серверный telegram.ts
     // (node:crypto). В браузере он не используется — отключаем модуль, чтобы сборка не падала.
