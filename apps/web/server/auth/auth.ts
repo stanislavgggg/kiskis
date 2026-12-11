@@ -65,6 +65,7 @@ function buildConfig(): NextAuthConfig {
     secret: env.AUTH_SECRET,
     trustHost: true,
     session: { strategy: 'jwt' },
+    pages: { signIn: '/signin', error: '/signin' },
     providers,
     adapter: {
       ...base,
