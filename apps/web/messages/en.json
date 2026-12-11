@@ -12,7 +12,13 @@
     "confirm": "Confirm",
     "freeToPlay": "Free to play. No purchases. Prizes are provided by LastPick.",
     "offline": "You're offline. Picks can't be saved until you're back.",
-    "emailPlaceholder": "you@example.com"
+    "emailPlaceholder": "you@example.com",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "offlineBanner": "You're offline. Showing what we have; picks can't be saved.",
+    "viewAll": "View all",
+    "seeLeaderboard": "See leaderboard",
+    "you": "You"
   },
   "nav": {
     "tournaments": "Tournaments",
@@ -32,34 +38,153 @@
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
-    "network": "We can't reach the server. Check your connection and try again."
+    "network": "We can't reach the server. Check your connection and try again.",
+    "notFoundTitle": "We couldn't find that",
+    "unknownTitle": "Something went wrong"
   },
   "predict": {
     "pickLabel": "Your pick",
     "home": "Home",
     "draw": "Draw",
     "away": "Away",
-    "deadlinePassed": "Picks closed"
+    "deadlinePassed": "Picks closed",
+    "title": "Your picks",
+    "save": "Save picks",
+    "saving": "Saving…",
+    "accepted": "Your pick is in. Good luck.",
+    "acceptedBadge": "Pick saved",
+    "changeHint": "You can change it until picks close.",
+    "closedBody": "Picks closed for this round. Your saved picks stay as they are.",
+    "noPickClosed": "No pick made",
+    "skillScore": "Exact score (optional)",
+    "skillScoreHint": "Used only as a tiebreaker.",
+    "skillScoreHome": "{team} goals",
+    "skillScoreAway": "{team} goals",
+    "skillScoreInvalid": "Enter whole numbers from 0 to 999.",
+    "skillScoreBasketballTie": "Basketball games can't end level. Use different scores.",
+    "nothingToSave": "Choose at least one pick first.",
+    "matchUnavailable": "Not open for picks",
+    "cancelled": "Cancelled",
+    "pickedCorrect": "Correct",
+    "pickedWrong": "Missed",
+    "yourPick": "Your pick: {pick}",
+    "finalScore": "Final {home}–{away}",
+    "vs": "vs",
+    "winnerHome": "Home won",
+    "winnerAway": "Away won",
+    "winnerDraw": "Draw"
   },
   "tournaments": {
     "title": "Tournaments",
     "emptyTitle": "No tournaments yet",
-    "emptyBody": "New tournaments will show up here. Check back soon."
+    "emptyBody": "New tournaments will show up here. Check back soon.",
+    "subtitle": "Pick the winner of each match. Get it wrong and you're out.",
+    "loadErrorTitle": "Couldn't load tournaments",
+    "prizePool": "Prize from LastPick",
+    "players": "{alive} of {total} still in",
+    "sport": {
+      "FOOTBALL": "Football",
+      "BASKETBALL": "Basketball"
+    },
+    "statusLabel": {
+      "OPEN": "Open to join",
+      "RUNNING": "In progress",
+      "FINISHED": "Finished",
+      "DRAFT": "Draft"
+    },
+    "currentRound": "Round {index}",
+    "picksCloseIn": "Picks close in",
+    "noRound": "No round open right now",
+    "open": "Open",
+    "dates": "{start} – {end}"
   },
   "leaderboard": {
     "title": "Leaderboard",
     "emptyTitle": "No players ranked yet",
-    "emptyBody": "Rankings appear once the first round is settled."
+    "emptyBody": "Rankings appear once the first round is settled.",
+    "subtitle": "Ranked by rounds passed, then correct picks, then exact scores.",
+    "loadErrorTitle": "Couldn't load the leaderboard",
+    "tournament": "Tournament",
+    "stillIn": "{alive} of {total} still in",
+    "colRank": "#",
+    "colPlayer": "Player",
+    "colRounds": "Rounds",
+    "colCorrect": "Correct",
+    "colExact": "Exact",
+    "you": "you",
+    "loadMore": "Load more",
+    "noTournamentsTitle": "No tournaments to rank yet"
   },
   "rules": {
     "title": "Rules",
     "emptyTitle": "Rules are coming soon",
-    "emptyBody": "The full rules will be published here."
+    "emptyBody": "The full rules will be published here.",
+    "intro": "LastPick is a free prediction game. Pick the result of each match; the last players standing win a prize from LastPick.",
+    "sections": {
+      "howItWorks": {
+        "title": "How it works",
+        "body": "Join an open tournament. Each round has a few matches. Before the round closes, pick the outcome of every match you want to play."
+      },
+      "survive": {
+        "title": "Surviving a round",
+        "body": "If your picks are right, you move on to the next round. A wrong pick means you're out of the tournament. Cancelled matches don't count against you."
+      },
+      "picks": {
+        "title": "Picks: 1, X, 2",
+        "body": "1 means the home side wins, X means a draw, 2 means the away side wins. Basketball has no draws, so X isn't offered there."
+      },
+      "deadline": {
+        "title": "Deadlines",
+        "body": "Picks close at the time shown on the countdown, using LastPick's server clock. You can change your picks as often as you like until then. After that they're locked."
+      },
+      "skillScore": {
+        "title": "Exact score",
+        "body": "You can add an optional exact score to a pick. It never changes whether you pass a round — it's only used as a tiebreaker when players are level."
+      },
+      "winners": {
+        "title": "Winners and prizes",
+        "body": "A tournament ends when one or more players remain. The prize pool is shared between winners and provided by LastPick. Add your wallet address in your profile so we can send it."
+      },
+      "fairPlay": {
+        "title": "Fair play",
+        "body": "One person, one account. Accounts that break the rules can be restricted and removed from tournaments."
+      }
+    }
   },
   "profile": {
     "title": "Profile",
     "emptyTitle": "Your profile is empty",
-    "emptyBody": "Sign in to see your tournaments and prize status."
+    "emptyBody": "Sign in to see your tournaments and prize status.",
+    "loadErrorTitle": "Couldn't load your profile",
+    "signInTitle": "Sign in to see your profile",
+    "publicName": "Public name",
+    "publicNameHint": "This is how other players see you.",
+    "displayName": "Nickname",
+    "displayNameHint": "3–24 letters, numbers or underscores. Leave empty to use your default name.",
+    "displayNameInvalid": "Use 3–24 letters, numbers or underscores.",
+    "wallet": "Wallet address",
+    "walletHint": "Where LastPick sends your prize (USDT). EVM (0x…) or TRON (T…) address.",
+    "walletInvalid": "That doesn't look like a valid wallet address.",
+    "walletPlaceholder": "0x… or T…",
+    "walletNotSet": "Not set",
+    "saveProfile": "Save changes",
+    "profileSaved": "Profile saved.",
+    "bannedNotice": "Your account is restricted. You can see your profile and prize status, but can't join or pick.",
+    "myTournaments": "My tournaments",
+    "noEntries": "You haven't joined a tournament yet.",
+    "browseTournaments": "Browse tournaments",
+    "prizes": "Prizes",
+    "noPrizes": "No prizes yet.",
+    "prizeAmount": "{amount} {asset}",
+    "payoutStatus": {
+      "PENDING": "Prize pending — we'll send it to your wallet",
+      "PAID": "Prize sent"
+    },
+    "paidAt": "Sent on {date}",
+    "walletNeeded": "Add a wallet address so we can send your prize.",
+    "eliminated": "Out in round {round}",
+    "eliminatedBan": "Removed from the tournament",
+    "openTournament": "Open"
   },
   "admin": {
     "nav": {
@@ -140,5 +265,84 @@
     "samplePlayer": "Sample player",
     "tabOne": "Upcoming",
     "tabTwo": "Finished"
+  },
+  "apiErrors": {
+    "NETWORK": "We can't reach the server. Check your connection and try again.",
+    "UNKNOWN": "Something went wrong on our side. Please try again.",
+    "VALIDATION_ERROR": "Some of the details aren't valid. Please check them and try again.",
+    "UNAUTHENTICATED": "Please sign in to continue.",
+    "FORBIDDEN": "You don't have access to this.",
+    "USER_BANNED": "Your account is restricted, so you can't make picks or join tournaments. Your profile is still available.",
+    "NOT_PARTICIPANT": "Join this tournament first to make picks.",
+    "NOT_FOUND": "We couldn't find what you were looking for.",
+    "ALREADY_JOINED": "You're already in this tournament.",
+    "ACTIVE_TOURNAMENT_EXISTS": "You're still in another tournament. Finish that one first, then join this one.",
+    "TOURNAMENT_NOT_OPEN": "This tournament is no longer open for joining.",
+    "INVALID_STATUS_TRANSITION": "That change isn't possible in the current state.",
+    "ALREADY_PAID": "This payout is already marked as paid.",
+    "PAYOUT_USER_BANNED": "This payout can't be completed for a restricted account.",
+    "DUPLICATE_CODE": "That code is already taken. Try another one.",
+    "TRACKING_LINK_IN_USE": "This link already has sign-ups and can't be removed.",
+    "DISPLAY_NAME_TAKEN": "That nickname is taken. Try another one.",
+    "ROUND_NOT_EDITABLE": "This round can't be changed any more.",
+    "ROUND_RESETTLE_FORBIDDEN": "This round can't be recalculated.",
+    "ROUND_LOCKED": "Picks are closed for this round. Your earlier picks stay as they are.",
+    "ENTRY_ELIMINATED": "You're out of this tournament, so picks are closed for you. Check the leaderboard.",
+    "MATCH_NOT_IN_ROUND": "One of the matches isn't part of this round. Refresh and try again.",
+    "MATCH_NOT_PREDICTABLE": "One of the matches is no longer open for picks. Refresh and try again.",
+    "LOCK_AFTER_KICKOFF": "The pick deadline can't be later than the first kick-off.",
+    "LOCK_IN_PAST": "The new deadline must be in the future.",
+    "PICK_NOT_ALLOWED": "A draw isn't available for basketball. Pick a winner.",
+    "SPORT_MISMATCH": "This match is a different sport than the tournament."
+  },
+  "tournament": {
+    "back": "All tournaments",
+    "loadErrorTitle": "Couldn't load this tournament",
+    "join": "Join tournament",
+    "joining": "Joining…",
+    "joined": "You're in. Make your first pick.",
+    "signInToJoin": "Sign in to join this tournament.",
+    "joinClosed": "Joining is closed for this tournament.",
+    "inGame": "{alive} of {total} still in",
+    "yourStatus": "Your status",
+    "eliminatedInRound": "Out in round {round}",
+    "eliminatedByBan": "Removed from the tournament",
+    "eliminatedBody": "You're out this round. Check the leaderboard.",
+    "winnerBody": "You made it to the end. Add your wallet in your profile to receive the prize.",
+    "winnersTitle": "Winners",
+    "currentRound": "Round {index}",
+    "postponed": "This round was moved. New deadline applies.",
+    "roundResults": "Round results",
+    "roundLabel": "Round {index}",
+    "roundStatus": {
+      "PENDING": "Picks open",
+      "LOCKED": "Picks closed",
+      "SETTLED": "Settled"
+    },
+    "matchesEmpty": "Matches for this round will appear soon.",
+    "spectating": "Join the tournament to make picks.",
+    "tournamentFinished": "This tournament is finished."
+  },
+  "auth": {
+    "title": "Sign in to LastPick",
+    "subtitle": "No password needed.",
+    "emailLabel": "Email",
+    "emailSubmit": "Email me a sign-in link",
+    "emailSending": "Sending…",
+    "emailSent": "Check your inbox. We sent you a sign-in link.",
+    "or": "or",
+    "google": "Continue with Google",
+    "telegram": "Continue with Telegram",
+    "telegramHint": "Use the Telegram button below.",
+    "noProviders": "Sign-in isn't available right now. Please try again later.",
+    "errors": {
+      "default": "We couldn't sign you in. Please try again.",
+      "OAuthAccountNotLinked": "This email is already used with a different sign-in method. Use the method you signed up with.",
+      "Verification": "That sign-in link has expired or was already used. Request a new one.",
+      "AccessDenied": "Sign-in was declined. Please try again.",
+      "CredentialsSignin": "Telegram sign-in failed or expired. Please try again.",
+      "Configuration": "Sign-in isn't set up correctly. Please try again later."
+    },
+    "signOutConfirm": "Sign out"
   }
 }
