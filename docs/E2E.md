@@ -7,7 +7,7 @@
 |---|---|
 | `E2E_BASE_URL` | URL preview/staging (обязательно) |
 | `E2E_ADMIN_COOKIE` | cookie админа `name=value`; в CI выпускается шагом `Mint admin session cookie` из `E2E_AUTH_SECRET` + `E2E_ADMIN_USER_ID` (`e2e/scripts/mint-admin-cookie.mjs`) |
-| `E2E_TELEGRAM_BOT_TOKEN` | = `AUTH_TELEGRAM_BOT_TOKEN` окружения. Без него сценарии с **новой регистрацией** (E2E-01/05/06) пропускаются (email-вход требует SMTP) |
+| `E2E_TELEGRAM_BOT_TOKEN` | = `AUTH_TELEGRAM_BOT_TOKEN` окружения. Без него E2E-01/05/06 **явно** пропускаются с аннотацией `blocked-by-env` (видна в HTML/junit-отчёте; CI печатает `::warning::`), молчаливого skip нет |
 
 GitHub Secrets (заводит Owner): `E2E_AUTH_SECRET` (= `AUTH_SECRET` окружения), `E2E_ADMIN_USER_ID` (id админа из `BOOTSTRAP_ADMIN_EMAIL`), `E2E_TELEGRAM_BOT_TOKEN`.
 

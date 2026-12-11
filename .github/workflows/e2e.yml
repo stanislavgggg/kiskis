@@ -57,6 +57,25 @@ jobs:
           COOKIE=$(node --input-type=module < ../../e2e/scripts/mint-admin-cookie.mjs)
           echo "::add-mask::${COOKIE#*=}"
           echo "E2E_ADMIN_COOKIE=$COOKIE" >> "$GITHUB_ENV"
+      - name: Pre-check admin session (GET /api/me)
+        run: |
+          # Cookie и секреты в лог не выводим: только HTTP-статус.
+          CODE=$(curl -sS -o /tmp/me.json -w '%{http_code}' -H "Cookie: $E2E_ADMIN_COOKIE" "${E2E_BASE_URL%/}/api/me" || echo 000)
+          if [ "$CODE" != "200" ]; then
+            echo "::error title=QA session pre-check failed::GET /api/me -> HTTP $CODE. QA_AUTH_SECRET / QA_ADMIN_USER_ID не подходят к среде ($E2E_BASE_URL): секрет должен совпадать с AUTH_SECRET окружения, а user id — с админом этой БД. Playwright не запущен."
+            exit 1
+          fi
+          ROLE=$(node -e "try{process.stdout.write(String(JSON.parse(require('fs').readFileSync('/tmp/me.json','utf8')).role))}catch{process.stdout.write('?')}")
+          if [ "$ROLE" != "ADMIN" ]; then
+            echo "::error title=QA session pre-check failed::сессия валидна, но роль $ROLE, а не ADMIN: QA_ADMIN_USER_ID не админ в этой среде. Playwright не запущен."
+            exit 1
+          fi
+          rm -f /tmp/me.json
+      - name: Warn if Telegram token is missing (blocked-by-env)
+        run: |
+          if [ -z "$E2E_TELEGRAM_BOT_TOKEN" ]; then
+            echo "::warning title=blocked-by-env::QA_TELEGRAM_BOT_TOKEN пуст: E2E-01/05/06 пропущены с аннотацией blocked-by-env (регистрация нового игрока недоступна)."
+          fi
       - run: pnpm exec playwright install --with-deps chromium
       - name: Run Playwright (desktop + mobile)
         run: pnpm exec playwright test --config e2e/playwright.config.ts
