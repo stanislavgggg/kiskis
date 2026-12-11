@@ -1,0 +1,71 @@
+name: e2e
+
+# Playwright E2E (mobile + desktop) против PR Preview Environment Railway.
+# Запуск: (1) автоматически по `deployment_status` = success от Railway (URL — environment_url деплоя),
+#         (2) вручную: Actions → e2e → Run workflow, указать base_url (preview или staging).
+# Секреты репозитория (значения заводит Owner, в репозитории их нет): см. docs/E2E.md.
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'URL preview/staging (https://…)'
+        required: true
+
+concurrency:
+  group: e2e-${{ github.event.deployment.environment || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    # Только успешные деплои Railway не-production окружений.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       !contains(github.event.deployment.environment, 'production'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      E2E_BASE_URL: ${{ github.event.inputs.base_url || github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
+      E2E_AUTH_SECRET: ${{ secrets.E2E_AUTH_SECRET }}
+      E2E_ADMIN_USER_ID: ${{ secrets.E2E_ADMIN_USER_ID }}
+      E2E_TELEGRAM_BOT_TOKEN: ${{ secrets.E2E_TELEGRAM_BOT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha || github.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check preview is up
+        run: |
+          test -n "$E2E_BASE_URL" || { echo "E2E_BASE_URL is empty"; exit 1; }
+          for i in $(seq 1 30); do
+            curl -fsS "${E2E_BASE_URL%/}/api/health" && exit 0
+            sleep 10
+          done
+          echo "preview $E2E_BASE_URL did not become healthy"; exit 1
+      - name: Mint admin session cookie
+        working-directory: apps/web
+        run: |
+          test -n "$E2E_AUTH_SECRET" && test -n "$E2E_ADMIN_USER_ID" || { echo "E2E_AUTH_SECRET / E2E_ADMIN_USER_ID secrets are required"; exit 1; }
+          COOKIE=$(node --input-type=module < ../../e2e/scripts/mint-admin-cookie.mjs)
+          echo "::add-mask::${COOKIE#*=}"
+          echo "E2E_ADMIN_COOKIE=$COOKIE" >> "$GITHUB_ENV"
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Run Playwright (desktop + mobile)
+        run: pnpm exec playwright test --config e2e/playwright.config.ts
+      - name: Upload report, traces and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ github.event.deployment.environment || 'manual' }}
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
