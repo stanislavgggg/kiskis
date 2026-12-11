@@ -153,7 +153,10 @@ export function PredictionForm({
                   <div className="flex items-center gap-2">
                     <Input
                       inputMode="numeric"
-                      aria-label={t(m.sport === 'BASKETBALL' ? 'skillPointsHome' : 'skillScoreHome', { team: m.home })}
+                      aria-label={t(
+                        m.sport === 'BASKETBALL' ? 'skillPointsHome' : 'skillScoreHome',
+                        { team: m.home },
+                      )}
                       aria-invalid={err ? true : undefined}
                       data-testid="skill-home"
                       value={row.home}
@@ -164,7 +167,10 @@ export function PredictionForm({
                     <span aria-hidden>–</span>
                     <Input
                       inputMode="numeric"
-                      aria-label={t(m.sport === 'BASKETBALL' ? 'skillPointsAway' : 'skillScoreAway', { team: m.away })}
+                      aria-label={t(
+                        m.sport === 'BASKETBALL' ? 'skillPointsAway' : 'skillScoreAway',
+                        { team: m.away },
+                      )}
                       aria-invalid={err ? true : undefined}
                       data-testid="skill-away"
                       value={row.away}
