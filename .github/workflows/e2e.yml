@@ -27,9 +27,9 @@ jobs:
     timeout-minutes: 40
     env:
       E2E_BASE_URL: ${{ github.event.inputs.base_url || github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
-      E2E_AUTH_SECRET: ${{ secrets.E2E_AUTH_SECRET }}
-      E2E_ADMIN_USER_ID: ${{ secrets.E2E_ADMIN_USER_ID }}
-      E2E_TELEGRAM_BOT_TOKEN: ${{ secrets.E2E_TELEGRAM_BOT_TOKEN }}
+      E2E_AUTH_SECRET: ${{ secrets.QA_AUTH_SECRET }}
+      E2E_ADMIN_USER_ID: ${{ secrets.QA_ADMIN_USER_ID }}
+      E2E_TELEGRAM_BOT_TOKEN: ${{ secrets.QA_TELEGRAM_BOT_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,7 +53,7 @@ jobs:
       - name: Mint admin session cookie
         working-directory: apps/web
         run: |
-          test -n "$E2E_AUTH_SECRET" && test -n "$E2E_ADMIN_USER_ID" || { echo "E2E_AUTH_SECRET / E2E_ADMIN_USER_ID secrets are required"; exit 1; }
+          test -n "$E2E_AUTH_SECRET" && test -n "$E2E_ADMIN_USER_ID" || { echo "QA_AUTH_SECRET / QA_ADMIN_USER_ID secrets are required"; exit 1; }
           COOKIE=$(node --input-type=module < ../../e2e/scripts/mint-admin-cookie.mjs)
           echo "::add-mask::${COOKIE#*=}"
           echo "E2E_ADMIN_COOKIE=$COOKIE" >> "$GITHUB_ENV"

@@ -1,0 +1,50 @@
+name: api-staging
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'QA_BASE_URL окружения (staging). Production не использовать.'
+        required: true
+        default: 'https://web-staging-ad5622aa.up.railway.app'
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      QA_BASE_URL: ${{ inputs.base_url }}
+      QA_AUTH_SECRET: ${{ secrets.QA_AUTH_SECRET }}
+      QA_ADMIN_USER_ID: ${{ secrets.QA_ADMIN_USER_ID }}
+      QA_TELEGRAM_BOT_TOKEN: ${{ secrets.QA_TELEGRAM_BOT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Guard — не production
+        run: |
+          case "$QA_BASE_URL" in
+            *web-production-*) echo "production is not a target"; exit 1;; esac
+      - name: BE-01…BE-32 (apps/web/tests/api)
+        run: pnpm --filter @kiskis/web test:api
+      - name: simulator/clock/reset
+        if: always()
+        working-directory: apps/web
+        run: |
+          node --input-type=module -e '
+            import { encode } from "next-auth/jwt";
+            const base = process.env.QA_BASE_URL.replace(/\/$/, "");
+            const name = base.startsWith("https://") ? "__Secure-authjs.session-token" : "authjs.session-token";
+            const token = await encode({ token: { sub: process.env.QA_ADMIN_USER_ID }, secret: process.env.QA_AUTH_SECRET, salt: name, maxAge: 600 });
+            const r = await fetch(base + "/api/staging/simulator/clock/reset", { method: "POST", headers: { cookie: name + "=" + token } });
+            console.log("clock/reset ->", r.status);
+            if (!r.ok) process.exit(1);
+          '
