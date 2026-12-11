@@ -315,21 +315,24 @@ describe('BE-19 доступ к симулятору', () => {
     expect((await post(adm, `${SIM}/clock`, { shiftSeconds: 0 })).status).toBe(200);
     expect((await post(adm, `${SIM}/provider/sync`)).status).toBe(200);
   });
-  const prod = process.env.QA_PROD_BASE_URL;
-  const noenv = process.env.QA_NOENV_BASE_URL;
-  it.skipIf(!prod && !noenv)('APP_ENV=production и без APP_ENV — любой путь 404 даже для админа', async () => {
-    const adm = await adminActor();
-    for (const base of [prod, noenv].filter(Boolean) as string[]) {
+  const envUrls: [string, string | undefined][] = [
+    ['production', process.env.QA_PROD_BASE_URL],
+    ['development', process.env.QA_DEV_BASE_URL],
+  ];
+  for (const [name, base] of envUrls) {
+    // Без APP_ENV сервис не стартует (fail-fast loadConfig) — HTTP-проверки нет, см. packages/shared config.test.ts.
+    it.skipIf(!base)(`APP_ENV=${name} — любой путь симулятора 404 даже для админа (нужен QA_${name === 'production' ? 'PROD' : 'DEV'}_BASE_URL)`, async () => {
+      const adm = await adminActor();
       for (const [method, path, body] of calls) {
         const r = await fetch(base + path, {
           method,
           headers: { 'content-type': 'application/json', cookie: adm.cookie! },
           body: JSON.stringify(body ?? {}),
         });
-        expect([base, path, r.status]).toEqual([base, path, 404]);
+        expect([name, path, r.status]).toEqual([name, path, 404]);
       }
-    }
-  });
+    });
+  }
 });
 
 describe('BE-20 KPI Dashboard', () => {
