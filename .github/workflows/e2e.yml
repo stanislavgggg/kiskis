@@ -34,6 +34,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.deployment.sha || github.sha }}
+      - name: Guard — allowlist стенда (staging / Railway PR preview)
+        run: node e2e/scripts/guard-base-url.mjs
       - uses: pnpm/action-setup@v4
         with:
           version: 12.29.0
@@ -71,20 +73,24 @@ jobs:
             exit 1
           fi
           rm -f /tmp/me.json
-      - name: Warn if Telegram token is missing (blocked-by-env)
-        run: |
-          if [ -z "$E2E_TELEGRAM_BOT_TOKEN" ]; then
-            echo "::warning title=blocked-by-env::QA_TELEGRAM_BOT_TOKEN пуст: E2E-01/05/06 пропущены с аннотацией blocked-by-env (регистрация нового игрока недоступна)."
-          fi
       - run: pnpm exec playwright install --with-deps chromium
       - name: Run Playwright (desktop + mobile)
         run: pnpm exec playwright test --config e2e/playwright.config.ts
-      - name: Upload report, traces and screenshots
+      - name: Annotate blocked-by-env (только реально пропущенные тесты)
         if: always()
+        run: node e2e/scripts/annotate-skipped.mjs e2e/test-results/junit.xml
+      - name: Redact session cookies from traces
+        id: redact
+        if: always()
+        run: python3 e2e/scripts/redact-traces.py e2e/test-results
+      - name: Upload screenshots and redacted traces
+        # Только после успешной редакции и без HTML-отчёта/junit.
+        if: always() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-${{ github.event.deployment.environment || 'manual' }}
           path: |
-            e2e/playwright-report
-            e2e/test-results
-          retention-days: 14
+            e2e/test-results/**/*.png
+            e2e/test-results/**/trace.zip
+            e2e/test-results/**/error-context.md
+          retention-days: 3

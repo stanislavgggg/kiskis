@@ -42,7 +42,7 @@ test.describe('E2E-03 публичные состояния (аноним, бе�
     await page.goto('/tournaments');
     await expect(page.getByRole('alert').first()).toBeVisible();
     await expect(page.getByText(en.tournaments.loadErrorTitle)).toBeVisible();
-    await expect(page.getByText(en.errors.codes.INTERNAL_ERROR)).toBeVisible();
+    await expect(page.getByText(en.apiErrors.INTERNAL_ERROR)).toBeVisible();
     await expect(page.getByRole('button', { name: en.common.retry })).toBeVisible();
     await expectNoRawKeys(page, 'api error');
   });
