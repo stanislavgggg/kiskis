@@ -42,9 +42,10 @@ Backend реализует, Frontend интегрируется строго п�
 | `TOURNAMENT_NOT_OPEN` | 409 | Вступление в турнир в статусе `RUNNING` / `FINISHED` (`DRAFT` — 404 `NOT_FOUND`) |
 | `INVALID_STATUS_TRANSITION` | 409 | Переход статуса турнира/раунда/выплаты вне разрешённого графа; ручной `FINISHED` при раунде, ждущем расчёта; правка `prizePool` в `FINISHED` |
 | `ALREADY_PAID` | 409 | Повторная отметка `PAID` |
-| `PAYOUT_USER_BANNED` | 409 | Отметка `PAID` для забаненного победителя |
+| `PAYOUT_USER_BANNED` | 409 | Отметка `PAID` выплаты забаненного пользователя (защитная проверка: при бане `PENDING`-выплата удаляется, SPEC §9 п.7) |
 | `DUPLICATE_CODE` | 409 | Код трекинг-ссылки уже занят |
 | `TRACKING_LINK_IN_USE` | 409 | Удаление ссылки с регистрациями |
+| `DISPLAY_NAME_TAKEN` | 409 | `PATCH /api/me`: ник уже занят другим пользователем (сравнение без учёта регистра) |
 | `ROUND_NOT_EDITABLE` | 409 | Админ меняет `lockAt` или состав матчей раунда в статусе `LOCKED` / `SETTLED`; перенос `SETTLED`-раунда; любая правка раунда турнира в `FINISHED` |
 | `ROUND_RESETTLE_FORBIDDEN` | 409 | `override` / `cancel` матча `SETTLED`-раунда, который не последний рассчитанный в турнире, или турнир `FINISHED`; в `SETTLED`-раунде override со `status ≠ FINISHED` или `cancel` последнего не отменённого матча (SPEC §9 п.4) |
 | `ROUND_LOCKED` | 422 | Прогноз при `Clock.now() >= lockAt` (только игровой эндпоинт прогнозов) |
@@ -75,7 +76,7 @@ Backend реализует, Frontend интегрируется строго п�
 |---|---|---|
 | * | `/api/auth/*` | Хендлеры Auth.js v5 (`signin`, `callback/:provider`, `signout`, `session`, `csrf`) |
 | GET | `/api/me` | Текущий пользователь: `id, email, displayName, publicName, role, walletAddress, isBanned, qualifiedAt`, `trackingLink: { code } \| null`, его участия (`tournamentId, status, eliminatedInRound, eliminationReason`), его выплаты (`tournamentId, amount, asset, status, paidAt`) — для экрана Profile / Wallet |
-| PATCH | `/api/me` | Обновить `walletAddress` и/или `displayName` (оба опциональны, минимум одно поле). `walletAddress` — формат валидирует Zod. `displayName` — строка после `trim` длиной **3–24** символа (буквы, цифры, пробел, `_`, `-`, `.`), `null` — сбросить; уникальность не требуется; иначе 400 `VALIDATION_ERROR`. Уже созданный `Payout` хранит снимок кошелька и этим запросом не меняется. Первая установка кошелька у `WINNER` без выплаты создаёт `Payout` (§6, Payouts Queue) |
+| PATCH | `/api/me` | Обновить `walletAddress` и/или `displayName` (оба опциональны, минимум одно поле). `walletAddress` — формат валидирует Zod. `displayName` — ник `^[A-Za-z0-9_]{3,24}$`, `null` — сбросить; иначе 400 `VALIDATION_ERROR`. Ник уникален без учёта регистра (`displayNameKey = lower(displayName)`, `@unique`): занят другим — 409 `DISPLAY_NAME_TAKEN` (в т.ч. при гонке — по ошибке уникальности, не 500); свой же ник в другом регистре — 200. Уже созданный `Payout` хранит снимок кошелька и этим запросом не меняется. Первая установка кошелька у `WINNER` без выплаты создаёт `Payout` (§6, Payouts Queue) |
 
 При регистрации (создание `User` любым провайдером — `events.createUser` адаптера или создание в `authorize` Telegram): если есть cookie трекинг-кода (см. §5), ставится `User.trackingLinkId` и `registrations + 1` у ссылки (ровно один раз на пользователя).
 
@@ -145,7 +146,7 @@ Backend реализует, Frontend интегрируется строго п�
 |---|---|---|---|
 | GET / POST | `/api/admin/tournaments` | Список / создать (`name`, `sport`: `FOOTBALL` \| `BASKETBALL`, `prizePool`, `startAt`, `endAt`; `slug` генерируется из `name`, при коллизии — суффикс) | POST: `TOURNAMENT_CREATE` |
 | GET / PATCH / DELETE | `/api/admin/tournaments/:id` | Чтение / изменение / удаление (удаление только в DRAFT, иначе 409 `INVALID_STATUS_TRANSITION`). `sport` меняется только в `DRAFT`; `prizePool` не меняется в `FINISHED` (409 `INVALID_STATUS_TRANSITION`) | `TOURNAMENT_UPDATE` / `TOURNAMENT_DELETE` |
-| POST | `/api/admin/tournaments/:id/status` | `{ "status": "OPEN" \| "RUNNING" \| "FINISHED" }`. Разрешены только переходы на шаг вперёд: `DRAFT→OPEN→RUNNING→FINISHED`; иное — 409 `INVALID_STATUS_TRANSITION`. Ручной `RUNNING→FINISHED`: 409 `INVALID_STATUS_TRANSITION`, если есть раунд `LOCKED` с `needsAdminDecision = false`; иначе в той же транзакции все `ALIVE` → `WINNER` и создаются выплаты (правило «Создание выплаты» ниже); `meta.winnerEntryIds`. Автоматические переходы (`OPEN→RUNNING` при закрытии приёма, `RUNNING→FINISHED` после расчёта) делает воркер (§8), они журнал админа не пишут | `TOURNAMENT_STATUS` |
+| POST | `/api/admin/tournaments/:id/status` | `{ "status": "OPEN" \| "RUNNING" \| "FINISHED" }`. Разрешены только переходы на шаг вперёд: `DRAFT→OPEN→RUNNING→FINISHED`; иное — 409 `INVALID_STATUS_TRANSITION`. Ручной `RUNNING→FINISHED`: 409 `INVALID_STATUS_TRANSITION`, если есть раунд `LOCKED` с `needsAdminDecision = false`; иначе в той же транзакции кандидаты = все `ALIVE`, к ним применяется тайбрейк (§8 «Проверка победителя»), назначаются `WINNER`, фиксируется `prizePerWinner`, создаются выплаты (правило «Создание выплаты» ниже); `meta.winnerEntryIds`. Автоматические переходы (`OPEN→RUNNING` при закрытии приёма, `RUNNING→FINISHED` после расчёта) делает воркер (§8), они журнал админа не пишут | `TOURNAMENT_STATUS` |
 | GET / POST | `/api/admin/tournaments/:id/rounds` | Раунды / создать слот (`index`, `lockAt`) | POST: `ROUND_CREATE` |
 | PATCH | `/api/admin/rounds/:roundId` | (а) `{ "lockAt" }` — изменить `lockAt`: только в статусе `PENDING` (иначе 409 `ROUND_NOT_EDITABLE`) и не позже самого раннего `startsAt` не отменённых матчей раунда (иначе 422 `LOCK_AFTER_KICKOFF`). (б) `{ "postpone": true, "lockAt": "ISO" }` — **перенос** (SPEC §9 п.3), правила ниже | `ROUND_UPDATE` / `ROUND_POSTPONE` |
 | PUT | `/api/admin/rounds/:roundId/matches` | `{ "matchIds": [...] }` — состав матчей раунда, **1–5 матчей** (иначе 400 `VALIDATION_ERROR`); только в `PENDING` (иначе 409 `ROUND_NOT_EDITABLE`), в т.ч. после переноса. 422 `LOCK_AFTER_KICKOFF`, если у матча `startsAt < lockAt`; 422 `SPORT_MISMATCH`, если `Match.sport` ≠ `Tournament.sport`; 422 `MATCH_NOT_PREDICTABLE` для `CANCELLED`/`FINISHED` матча. Исключённый матч получает `roundId = null`; прогнозы на него остаются в БД, но не учитываются в расчёте и лидерборде | `ROUND_MATCHES_SET` |
@@ -177,17 +178,17 @@ Backend реализует, Frontend интегрируется строго п�
 | Метод | Путь | Описание | Аудит |
 |---|---|---|---|
 | GET | `/api/admin/users` | Email, `displayName`, кошелёк, `lastIp`, `deviceHash`, `isBanned`, `multiAccountFlag` (совпадение `lastIp` или `deviceHash` с другим аккаунтом, пустые значения не совпадают) | — |
-| POST | `/api/admin/users/:id/ban` | `isBanned = true`, действует мгновенно (следующий же запрос игрока). В той же транзакции (SPEC §9 п.7): все `ALIVE`-участия → `ELIMINATED`, `eliminationReason = BAN`, `eliminatedInRound` = `index` текущего незакрытого раунда турнира (`PENDING`/`LOCKED` с минимальным `index`; `null`, если нет). `WINNER` не меняется, выплата не перераспределяется. Ровно одна запись `USER_BAN`, `meta.eliminatedEntryIds`. Проверку победителя бан не запускает. Повтор для уже забаненного — 200 без записи. | `USER_BAN` |
+| POST | `/api/admin/users/:id/ban` | `isBanned = true`, действует мгновенно (следующий же запрос игрока). В той же транзакции (SPEC §9 п.7, забаненный исключается из призов): все `ALIVE`- и `WINNER`-участия → `ELIMINATED`, `eliminationReason = BAN`, `eliminatedInRound` = `index` текущего незакрытого раунда турнира (`PENDING`/`LOCKED` с минимальным `index`; `null`, если нет); `PENDING`-выплаты пользователя **удаляются**, `PAID` не трогаются; `prizePerWinner` и выплаты других победителей не меняются (перераспределения нет). Ровно одна запись `USER_BAN`, `meta: { eliminatedEntryIds, deletedPayoutIds }`. Проверку победителя бан не запускает. Повтор для уже забаненного — 200 без записи. | `USER_BAN` |
 | POST | `/api/admin/users/:id/unban` | `isBanned = false` (повтор — 200 без записи). Участия **не** восстанавливаются | `USER_UNBAN` |
 
 ### Payouts Queue
 | Метод | Путь | Описание | Аудит |
 |---|---|---|---|
 | GET | `/api/admin/payouts` | Очередь: email, `displayName`, `walletAddress`, `amount`, `asset`, `status`, `paidAt`, `isBanned` пользователя | — |
-| POST | `/api/admin/payouts/:id/mark-paid` | PENDING → PAID, `paidAt = Clock.now()`. Повторно — 409 `ALREADY_PAID`. Забаненный победитель — 409 `PAYOUT_USER_BANNED` | `PAYOUT_MARK_PAID` |
+| POST | `/api/admin/payouts/:id/mark-paid` | PENDING → PAID, `paidAt = Clock.now()`. Повторно — 409 `ALREADY_PAID`. Выплата, удалённая при бане, — 404 `NOT_FOUND`; пользователь забанен (гонка) — 409 `PAYOUT_USER_BANNED` | `PAYOUT_MARK_PAID` |
 
 Создание выплаты (SPEC §9 п.1–2): в момент назначения `WINNER` (воркер после расчёта или ручной `FINISHED`, та же транзакция) система создаёт `Payout` (`PENDING`, снимок `walletAddress`), если у победителя есть кошелёк; если кошелька нет — создаётся при первом `PATCH /api/me` с кошельком. Забаненному выплата не создаётся. Не больше одной выплаты на (`userId`, `tournamentId`). Выплата только ручная (SPEC §7 п.5).
-- `amount = floor(prizePool × 100 / N) / 100`, где `N` — число участий `WINNER` в турнире (в т.ч. забаненных после победы); остаток от округления не распределяется. Пример: `prizePool = 100.01`, `N = 2` → `50.00` каждому.
+- `amount = Tournament.prizePerWinner = floor(prizePool × 100 / N) / 100`, где `N` — число назначенных `WINNER` на момент завершения турнира; значение фиксируется в транзакции завершения и не пересчитывается (бан победителя не увеличивает долю остальных, выплата, созданная позже при указании кошелька, берёт то же значение). Остаток от округления не распределяется. Пример: `prizePool = 100.01`, `N = 2` → `50.00` каждому.
 - `asset` — из конфига `packages/shared` (`"USDT"`), в БД не хранится.
 
 ### Audit Log
@@ -210,7 +211,7 @@ Backend реализует, Frontend интегрируется строго п�
 | POST | `/api/staging/simulator/clock/reset` | Вернуть реальное время |
 | POST | `/api/staging/simulator/matches/:id/result` | `{ "status": "FINISHED" \| "CANCELLED", "winner"?: "HOME" \| "DRAW" \| "AWAY", "homeScore"?: int, "awayScore"?: int }` — принудительный исход; проходит через ту же доменную логику и валидацию, что `cancel` / `override` (в т.ч. `overriddenBy` = вызывающий админ и запись `AdminAuditLog` `MATCH_CANCEL` / `MATCH_OVERRIDE` с `meta.via = "simulator"`) |
 | POST | `/api/staging/simulator/rounds/:roundId/settle` | Запустить расчёт раунда (проверка идемпотентности повторным вызовом), включая проверку победителя (§8). Для уже `SETTLED`-раунда — ничего не меняет (пересчёт только через override) |
-| PUT | `/api/staging/simulator/provider/fixtures/:externalId` | Задать, что вернёт fake-`SportsProvider` для матча: `{ "sport", "league", "home", "away", "startsAt", "status", "winner"?, "homeScore"?, "awayScore"? }`. Состояние fake-провайдера хранится вне схемы БД (Redis) |
+| PUT | `/api/staging/simulator/provider/fixtures/:externalId` | Задать, что вернёт fake-`SportsProvider` для матча: `{ "sport", "league", "home", "away", "startsAt": "ISO" \| null, "status", "winner"?, "homeScore"?, "awayScore"? }` (`status` — статус в терминах провайдера, в т.ч. `POSTPONED`, `SUSPENDED`, `ABANDONED`, `CANCELLED`, `AWARDED`; `startsAt = null` — новое время неизвестно). Состояние fake-провайдера хранится вне схемы БД (Redis) |
 | POST | `/api/staging/simulator/provider/sync` | Синхронно выполнить одну итерацию воркера синка против fake-провайдера. Ответ `{ "created": n, "updated": n, "skippedOverridden": n, "skippedLocked": n }` (`skippedLocked` — матчи `SETTLED`-раундов и матчи, ранее отменённые синком) |
 | POST | `/api/staging/simulator/seed` | Пересоздать фиксированный набор тестовых данных (см. ниже). Ответ: `{ "now": "ISO", "ids": { ... } }` |
 | POST | `/api/staging/simulator/login-as` | `{ "userId": "..." }` — выдать вызывающему сессию указанного **не-админа** из seed (для E2E). Для админа-цели — 403 |
@@ -221,16 +222,16 @@ Backend реализует, Frontend интегрируется строго п�
 
 | Ключ в `ids` | Данные |
 |---|---|
-| `users.p1`, `users.p2` | PLAYER, email есть, `ALIVE` в `tRunning`; `p1` пришёл по `links.seed`, `p1.displayName = "SeedAlpha"`, у `p2` `displayName = null` (публичное имя `Player-…`) |
+| `users.p1`, `users.p2` | PLAYER, email есть, `ALIVE` в `tRunning`; `p1` пришёл по `links.seed`, `p1.displayName = "SeedAlpha"`, у `p2` `displayName = null` (публичное имя `Player-…`); прогнозы в `tRunR1` без `skillScore` |
 | `users.p3`, `users.p4` | PLAYER, одинаковый `deviceHash = "seed-device-shared"` (мультиакк-флаг, E2E-09) |
 | `users.p5`, `users.p6` | PLAYER, одинаковый `lastIp = "203.0.113.7"` |
-| `users.p7` | PLAYER, `displayName = "SeedWinner"`, `walletAddress` задан, `Entry = WINNER` в `tFinished`, `Payout` `PENDING` (`payouts.p7`, `amount = 50.00` = floor(100.01 / 2), `asset = "USDT"`) |
+| `users.p7` | PLAYER, `displayName = "SeedWinner"`, `walletAddress` задан, `Entry = WINNER` в `tFinished`, `Payout` `PENDING` (`payouts.p7`, `amount = 50.00` = `tFinished.prizePerWinner`, `asset = "USDT"`) |
 | `users.p8` | PLAYER **без email** (как вход через Telegram: `Account` `provider = "telegram"`, `providerAccountId = "900000008"`), без кошелька, `Entry = WINNER` в `tFinished`, выплаты нет (создаётся при первом указании кошелька, E2E-07) |
 | `tournaments.tDraft` | `DRAFT`, FOOTBALL |
 | `tournaments.tOpen` | `OPEN`, FOOTBALL; раунд `rounds.tOpenR1` (`PENDING`, `lockAt = now+1d`) с матчем `startsAt = now+1d+6h` |
 | `tournaments.tOpenBasket` | `OPEN`, BASKETBALL; раунд `rounds.tBasketR1` (`PENDING`, `lockAt = now+4h`) с матчем `matches.basket1` (`startsAt = now+5h`, SCHEDULED) |
 | `tournaments.tRunning` | `RUNNING`, FOOTBALL, `prizePool = 50.00`; `rounds.tRunR1` `SETTLED` (матчи `matches.r1m1` `winner = HOME` и `matches.r1m2` `winner = AWAY`, оба `FINISHED`, `startsAt = now−18h`; `p1` и `p2` угадали оба); `rounds.tRunR2` `PENDING`, `lockAt = now+2h`, матчи `matches.r2m1`, `matches.r2m2` (`startsAt = now+3h`, SCHEDULED) |
-| `tournaments.tFinished` | `FINISHED`, FOOTBALL, `prizePool = 100.01`; 1 раунд `SETTLED` (`rounds.tFinR1`), матч `startsAt = now−5d`; победители `p7` и `p8` (оба выбыли в последнем раунде → делят приз) |
+| `tournaments.tFinished` | `FINISHED`, FOOTBALL, `prizePool = 100.01`, `prizePerWinner = 50.00`; 1 раунд `SETTLED` (`rounds.tFinR1`), матч `startsAt = now−5d`; победители `p7` и `p8` (оба выбыли в последнем раунде, у обоих 0 точных `skillScore` — равный тайбрейк → делят приз) |
 | `matches.pendingToday` | без раунда, `startsAt = now−1h`, `SCHEDULED` |
 | `matches.liveToday` | без раунда, `startsAt = now−30m`, `LIVE` |
 | `matches.pendingYesterday` | без раунда, `startsAt = now−20h`, `SCHEDULED` |
@@ -242,12 +243,15 @@ Backend реализует, Frontend интегрируется строго п�
 
 ## 8. Фоновые задачи (worker, не HTTP)
 - Синк матчей из `SportsProvider` (API-Sports: API-Football и API-Basketball; fake на staging/preview). Не перезаписывает статус/результат матча, у которого `overriddenAt` не `null` (ручное решение админа приоритетно), матча `SETTLED`-раунда и матча, уже отменённого синком.
-- **Маппинг статусов провайдера** (SPEC §9 п.8): scheduled / not started → `SCHEDULED`; in play (таймы, перерыв, овертайм) → `LIVE`; finished (в т.ч. после овертайма / пенальти — победитель по итоговому результату провайдера) → `FINISHED` с `winner` и счётом; **postponed / abandoned / suspended / cancelled / awarded без результата → `CANCELLED`** (никто не выбывает; раунд с одними отменёнными матчами → `needsAdminDecision = true`). `overriddenBy`/`overriddenAt` при этом не ставятся; вернуть матч может только админ через override. Таблица кодов API-Sports → статус — константа в `packages/shared`, покрыта unit-тестом.
-- **Закрытие приёма** прогнозов в `lockAt` (раунд → `LOCKED`), время — по `Clock`. Если все матчи раунда `CANCELLED` — `needsAdminDecision = true`. Если турнир раунда `OPEN` — в той же транзакции турнир → `RUNNING`. Раунды турниров `DRAFT`/`FINISHED` не обрабатываются.
+- **Маппинг статусов провайдера** (SPEC §9 п.8): scheduled / not started → `SCHEDULED`; in play (таймы, перерыв, овертайм) → `LIVE`; finished (в т.ч. после овертайма / пенальти — победитель по итоговому результату провайдера) → `FINISHED` с `winner` и счётом; **cancelled / abandoned / awarded без результата → `CANCELLED`** (никто не выбывает; раунд с одними отменёнными матчами → `needsAdminDecision = true`).
+  - **postponed / suspended:** если провайдер дал новое время и оно `≤ originalStartsAt + postponeGraceHours` (конфиг `packages/shared`, `48`; `originalStartsAt` записывается из текущего `startsAt` при первом переносе) — матч `SCHEDULED`, `startsAt` = новое время; если при этом новый `startsAt < Round.lockAt` — раунд получает `needsAdminDecision = true` (не закрывается и не рассчитывается до `postpone` админом). Иначе (позже порога или время неизвестно) → `CANCELLED`.
+  - `overriddenBy`/`overriddenAt` синк не ставит; матч, ставший `CANCELLED` по синку, синк больше не меняет — вернуть может только админ через override. Таблица кодов API-Sports → статус — константа в `packages/shared`, покрыта unit-тестом (в т.ч. граница ровно 48 ч).
+- **Закрытие приёма** прогнозов в `lockAt` (раунд → `LOCKED`), время — по `Clock`. Если все матчи раунда `CANCELLED` — `needsAdminDecision = true`. Раунд, уже имеющий `needsAdminDecision = true` из-за переноса матча раньше `lockAt`, не закрывается. Если турнир раунда `OPEN` — в той же транзакции турнир → `RUNNING`. Раунды турниров `DRAFT`/`FINISHED` не обрабатываются.
 - **Расчёт раунда** после завершения всех его не отменённых матчей (раунд → `SETTLED`, выбывание); раунд с `needsAdminDecision = true` не рассчитывается и никого не выбивает. Все задачи идемпотентны.
 - Правило расчёта (SPEC §2.2): по каждому `ALIVE`-участию берутся все не `CANCELLED` матчи раунда; нет прогноза хотя бы на один — `ELIMINATED` (пропуск = выбытие); хотя бы один `pick ≠ winner` — `ELIMINATED`; иначе остаётся `ALIVE`. Выбывшим: `eliminatedInRound = Round.index`, `eliminationReason = ROUND`. `skillScore` на выбывание не влияет. Покрывается unit-тестами Vitest (AGENTS §8).
 - **Проверка победителя** (SPEC §9 п.1) — в той же транзакции сразу после расчёта (и после пересчёта по override): `A` = число `ALIVE` в турнире.
   - `A = 1` → участие `WINNER`, турнир `FINISHED`;
-  - `A = 0` → все участия, бывшие `ALIVE` перед этим расчётом (выбыли в этом раунде с `eliminationReason = ROUND`), → `WINNER` (`eliminatedInRound = null`, `eliminationReason = null`), турнир `FINISHED`; если таких нет — `FINISHED` без победителей;
-  - `A ≥ 2` → без изменений (турнир остаётся `RUNNING`, даже если раундов `PENDING`/`LOCKED` больше нет).
-  - При назначении `WINNER` создаются выплаты (§6 «Создание выплаты»). Покрывается unit-тестами Vitest: `A = 1`, `A = 0` (делёж), `A ≥ 2` без раундов, повторный запуск, пересчёт с «воскрешением».
+  - `A = 0` → кандидаты = участия, бывшие `ALIVE` перед этим расчётом (выбыли в этом раунде с `eliminationReason = ROUND`); турнир `FINISHED`; если кандидатов нет — `FINISHED` без победителей;
+  - `A ≥ 2` → без изменений (турнир остаётся `RUNNING`, даже если раундов `PENDING`/`LOCKED` больше нет). Ручной `FINISHED` — кандидаты = все `ALIVE`.
+  - **Тайбрейк кандидатов:** `WINNER` — кандидаты с максимальным числом точно угаданных `skillScore` в турнире (по `Match.homeScore`/`awayScore`, только матчи раундов турнира); при равенстве — все равные. Остальные кандидаты → `ELIMINATED`, `eliminationReason = ROUND`, `eliminatedInRound` = индекс рассчитанного раунда (при ручном `FINISHED` — последнего `SETTLED`, `null`, если его нет). У `WINNER` `eliminatedInRound = null`, `eliminationReason = null`.
+  - При назначении `WINNER` фиксируется `Tournament.prizePerWinner` и создаются выплаты (§6 «Создание выплаты»). Покрывается unit-тестами Vitest: `A = 1`, `A = 0` (тайбрейк: один лучший / делёж при равенстве), `A ≥ 2` без раундов, ручной `FINISHED` с тайбрейком, повторный запуск, пересчёт с «воскрешением».

@@ -78,7 +78,8 @@ model User {
   emailVerified  DateTime? // Auth.js adapter: время подтверждения email (magic link)
   name           String? // Auth.js adapter: имя из профиля Google. Публично НЕ отдаётся
   image          String? // Auth.js adapter: аватар из профиля Google. Публично НЕ отдаётся
-  displayName    String? // GGG-8 (SPEC §9 п.10): публичное имя, 3–24 символа (Zod); null → "Player-<первые 6 символов id>"
+  displayName    String? // GGG-8 (SPEC §9 п.10): ник, 3–24 символа [A-Za-z0-9_] (Zod); null → "Player-<первые 6 символов id>"
+  displayNameKey String?   @unique // lower(displayName): уникальность ника без учёта регистра; пишется вместе с displayName
   walletAddress  String? // крипто-кошелёк для выплаты
   lastIp         String?
   deviceHash     String? // минимальный анти-мультиакк без подсистемы Signals
@@ -110,6 +111,8 @@ model Tournament {
   status    TournamentStatus @default(DRAFT)
   createdAt DateTime         @default(now())
 
+  prizePerWinner Decimal? @db.Decimal(18, 2) // GGG-8 (SPEC §9 п.2): floor(prizePool / число WINNER), фиксируется при FINISHED; не пересчитывается после бана
+
   rounds  Round[]
   entries Entry[]
   payouts Payout[]
@@ -132,24 +135,25 @@ model Round {
 }
 
 model Match {
-  id           String      @id @default(cuid())
-  roundId      String? // null: матч создан/импортирован, но ещё не включён в раунд (PUT /api/admin/rounds/:roundId/matches)
-  source       MatchSource // API (импорт) или MANUAL (форма в админке)
-  provider     String? // "api-sports:football" | "api-sports:basketball" | "fake" (staging/preview)
-  externalId   String?
-  sport        Sport // поле Sport ручной формы (SPEC §4)
-  league       String
-  home         String
-  away         String
-  homeLogoUrl  String?
-  awayLogoUrl  String?
-  startsAt     DateTime
-  status       MatchStatus @default(SCHEDULED)
-  winner       Pick? // BASKETBALL: только HOME / AWAY
-  homeScore    Int? // счёт для тайбрейка skillScore (SPEC §2.4)
-  awayScore    Int?
-  overriddenBy String? // User.id админа, который руками выставил результат или отмену
-  overriddenAt DateTime? // Day 0: когда сделан override
+  id               String      @id @default(cuid())
+  roundId          String? // null: матч создан/импортирован, но ещё не включён в раунд (PUT /api/admin/rounds/:roundId/matches)
+  source           MatchSource // API (импорт) или MANUAL (форма в админке)
+  provider         String? // "api-sports:football" | "api-sports:basketball" | "fake" (staging/preview)
+  externalId       String?
+  sport            Sport // поле Sport ручной формы (SPEC §4)
+  league           String
+  home             String
+  away             String
+  homeLogoUrl      String?
+  awayLogoUrl      String?
+  startsAt         DateTime
+  originalStartsAt DateTime? // GGG-8 (SPEC §9 п.8): startsAt до первого переноса провайдером (postponed/suspended); база порога 48 ч
+  status           MatchStatus @default(SCHEDULED)
+  winner           Pick? // BASKETBALL: только HOME / AWAY
+  homeScore        Int? // счёт для тайбрейка skillScore (SPEC §2.4)
+  awayScore        Int?
+  overriddenBy     String? // User.id админа, который руками выставил результат или отмену
+  overriddenAt     DateTime? // Day 0: когда сделан override
 
   round       Round?       @relation(fields: [roundId], references: [id], onDelete: SetNull)
   predictions Prediction[]

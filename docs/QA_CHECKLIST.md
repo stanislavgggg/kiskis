@@ -52,9 +52,9 @@
 - [ ] **Шаги:** админ банит игрока (`isBanned = true`), сразу после этого игрок отправляет прогноз.
 - [ ] **Приёмка:** новый прогноз и вступление в турнир отклоняются с 403 `USER_BANNED` без повторного входа; уже сохранённые данные не теряются; после `unban` прогноз снова принимается; в `AdminAuditLog` есть `USER_BAN` и `USER_UNBAN`.
 
-### BE-11. Забаненный игрок среди победителей
-- [ ] **Шаги:** после `seed` забанить `users.p7` (WINNER в `tFinished`, `Payout` `PENDING`); вызвать `mark-paid` для `payouts.p7`. Затем забанить `users.p8` (WINNER в `tFinished`, без кошелька) и за `p8` сделать `PATCH /api/me` с кошельком.
-- [ ] **Приёмка:** `p7` остаётся `WINNER`; `mark-paid` — 409 `PAYOUT_USER_BANNED`, статус остаётся `PENDING`, сумма выплаты не перераспределяется; для забаненного `p8` `Payout` не создаётся (кошелёк сохраняется).
+### BE-11. Забаненный игрок среди победителей (SPEC §9 п.7)
+- [ ] **Шаги:** после `seed` забанить `users.p7` (WINNER в `tFinished`, `Payout` `PENDING`); вызвать `mark-paid` для `payouts.p7`; через `login-as` за `users.p8` (второй WINNER, без кошелька) указать кошелёк. Затем забанить `p8`.
+- [ ] **Приёмка:** `p7` — `ELIMINATED`, `eliminationReason = BAN`; `payouts.p7` удалена в той же транзакции, одна запись `USER_BAN` с `meta.deletedPayoutIds`; `mark-paid` — 404 `NOT_FOUND`; выплата `p8` создана с `amount = 50.00` (не 100.01 — перераспределения нет); после бана `p8` его `PENDING`-выплата тоже удалена. `PAID`-выплата при бане не удаляется (unit-тест).
 
 ### BE-12. skillScore
 - [ ] **Шаги:** отправить прогноз с `skillScore` `2-0` (футбол) и `101-98` (баскетбол), без него и с некорректным значением (`abc`, `<script>`, `1000-0`, `100-100` для баскетбола); затем рассчитать раунд, где два выживших отличаются только точным счётом.
@@ -106,9 +106,11 @@
 - [ ] **Шаги (а):** после `seed` в `tRunR2` `p1` угадывает оба матча, `p2` ошибается в `r2m1`; симулятором завершить матчи и рассчитать раунд; затем за `p1` `PATCH /api/me` с кошельком.
 - [ ] **Приёмка (а):** `p1` — `WINNER`, `p2` — `ELIMINATED`, `tRunning` — `FINISHED` без ручного действия; после указания кошелька у `p1` появляется `Payout` `PENDING`, `amount = 50.00`, `asset = "USDT"`, снимок кошелька; повторный `PATCH /api/me` второй выплаты не создаёт.
 - [ ] **Шаги (б):** заново `seed`; `p1` и `p2` оба ошибаются в `r2m1`; рассчитать.
-- [ ] **Приёмка (б):** оба `WINNER` (`eliminatedInRound = null`), `tRunning` — `FINISHED`; выплаты при указании кошельков — по `25.00` (floor(50.00 / 2)).
+- [ ] **Приёмка (б):** прогнозы без `skillScore` → равный тайбрейк → оба `WINNER` (`eliminatedInRound = null`), `tRunning` — `FINISHED`, `prizePerWinner = 25.00`; выплаты при указании кошельков — по `25.00`.
+- [ ] **Шаги (г):** заново `seed`; оба ошибаются в `r2m1`, оба угадывают `r2m2`, но `p1` указал точный счёт `r2m2` в `skillScore`; рассчитать.
+- [ ] **Приёмка (г):** тайбрейк: `p1` — `WINNER`, `p2` — `ELIMINATED` с `eliminatedInRound = 2`; `prizePerWinner = 50.00`.
 - [ ] **Шаги (в):** заново `seed`; `p1` и `p2` оба угадывают `tRunR2`; рассчитать; затем админом `POST /api/admin/tournaments/:id/status` `FINISHED`.
-- [ ] **Приёмка (в):** после расчёта оба `ALIVE`, турнир остаётся `RUNNING` (раундов больше нет); после ручного `FINISHED` оба `WINNER`, запись `TOURNAMENT_STATUS` с `meta.winnerEntryIds`. Ручной `FINISHED`, пока `tRunR2` `LOCKED` и не рассчитан, — 409 `INVALID_STATUS_TRANSITION`.
+- [ ] **Приёмка (в):** после расчёта оба `ALIVE`, турнир остаётся `RUNNING` (раундов больше нет); после ручного `FINISHED` (без `skillScore` — равный тайбрейк) оба `WINNER`, запись `TOURNAMENT_STATUS` с `meta.winnerEntryIds`. Ручной `FINISHED`, пока `tRunR2` `LOCKED` и не рассчитан, — 409 `INVALID_STATUS_TRANSITION`.
 - [ ] **Приёмка (общая):** повторный `settle` ничего не меняет, выплаты не дублируются; `payouts.p7.amount = 50.00` (floor(100.01 / 2), остаток не распределён). Покрыто unit-тестами.
 
 ### BE-24. Перенос раунда (SPEC §9 п.3)
@@ -117,22 +119,22 @@
 
 ### BE-25. Override в `SETTLED`-раунде (SPEC §9 п.4)
 - [ ] **Шаги (а):** после `seed` override `matches.r1m1` (раунд `tRunR1` — последний рассчитанный в `tRunning`) на `winner = AWAY`.
-- [ ] **Приёмка (а):** 200; раунд 1 пересчитан: оба выбыли в нём (`A = 0`) → `p1` и `p2` — `WINNER`, `tRunning` — `FINISHED`; одна запись `MATCH_OVERRIDE` с `resettledRoundId`. Повторный тот же override — без изменений, вторая выплата не создаётся.
+- [ ] **Приёмка (а):** 200; раунд 1 пересчитан: оба выбыли в нём (`A = 0`), `skillScore` нет — равный тайбрейк → `p1` и `p2` — `WINNER`, `tRunning` — `FINISHED`; одна запись `MATCH_OVERRIDE` с `resettledRoundId`. Повторный тот же override — без изменений, вторая выплата не создаётся.
 - [ ] **Шаги (б):** override матча `rounds.tFinR1` (турнир `FINISHED`); после расчёта `tRunR2` с двумя выжившими — override матча `tRunR1` (уже не последний рассчитанный); override матча `tRunR2` со `status = SCHEDULED`; `cancel` обоих матчей рассчитанного `tRunR2`.
 - [ ] **Приёмка (б):** 409 `ROUND_RESETTLE_FORBIDDEN` во всех случаях (для `cancel` — на последнем не отменённом матче), данные не изменились.
 - [ ] **Приёмка (unit):** «воскрешение» `ELIMINATED → ALIVE` при пересчёте; участие с причиной `BAN` и участия забаненных не меняются.
 
 ### BE-26. Бан участника турнира (SPEC §9 п.7)
-- [ ] **Шаги:** после `seed` админ банит `p1` (`ALIVE` в `tRunning`, текущий раунд `tRunR2`); затем разбанивает; `p1` пытается сделать прогноз в `tRunR2`.
-- [ ] **Приёмка:** после бана `p1` — `ELIMINATED`, `eliminatedInRound = 2`, `eliminationReason = BAN`; ровно одна запись `USER_BAN` с `meta.eliminatedEntryIds`; турнир не завершился сам; после разбана участие остаётся `ELIMINATED`, прогноз — 422 `ENTRY_ELIMINATED`; в лидерборде `p1` — `ELIMINATED`.
+- [ ] **Шаги:** после `seed` админ банит `p1` (`ALIVE` в `tRunning`, текущий раунд `tRunR2`); затем разбанивает; `p1` пытается сделать прогноз в `tRunR2`; `p2` угадывает `tRunR2`, раунд рассчитывается.
+- [ ] **Приёмка:** после бана `p1` — `ELIMINATED`, `eliminatedInRound = 2`, `eliminationReason = BAN`; ровно одна запись `USER_BAN` с `meta.eliminatedEntryIds`; турнир не завершился сам; после разбана участие остаётся `ELIMINATED`, прогноз — 422 `ENTRY_ELIMINATED`; после расчёта `p2` — единственный `WINNER`, `p1` в кандидаты не попадает; в лидерборде `p1` — `ELIMINATED`.
 
 ### BE-27. Статусы провайдера (SPEC §9 п.8)
-- [ ] **Шаги:** для `fake-1` задать у fake-провайдера по очереди `postponed`, `abandoned`, `suspended`, `cancelled`, `awarded` без результата (на свежем `seed` каждый раз) и вызвать `sync`; затем вернуть у провайдера `SCHEDULED` и снова `sync`; затем админом override `matches.fake1` на `SCHEDULED`.
-- [ ] **Приёмка:** после первого `sync` матч `CANCELLED`, `overriddenAt = null`, никто не выбыл; второй `sync` матч не меняет (`skippedLocked ≥ 1`); после override — `SCHEDULED`. Таблица маппинга покрыта unit-тестом.
+- [ ] **Шаги:** на свежем `seed` для `fake-1` (`startsAt = now+1d`) задать у fake-провайдера и вызвать `sync`: (а) `POSTPONED` со `startsAt = now+1d+47h`; затем `POSTPONED` со `startsAt = now+1d+49h`; (б) `SUSPENDED` со `startsAt = null`; (в) по очереди `CANCELLED`, `ABANDONED`, `AWARDED` без результата; (г) включить `fake-1` в раунд `tOpen` и задать `POSTPONED` со `startsAt` раньше `lockAt` раунда; (д) после `CANCELLED` вернуть у провайдера `SCHEDULED`, `sync`, затем override админом на `SCHEDULED`.
+- [ ] **Приёмка:** (а) +47 ч — `SCHEDULED`, `startsAt` обновлён, `originalStartsAt = now+1d`; затем +49 ч от исходного — `CANCELLED`; (б) — `CANCELLED`; (в) — `CANCELLED`, никто не выбыл, `overriddenAt = null`; (г) — матч `SCHEDULED` с новым временем, раунд `needsAdminDecision = true`; (д) — `sync` матч не меняет (`skippedLocked ≥ 1`), после override — `SCHEDULED`. Маппинг и граница 48 ч покрыты unit-тестом.
 
-### BE-28. Публичное имя и лидерборд (SPEC §9 п.10)
-- [ ] **Шаги:** после `seed` открыть `GET /api/tournaments/:tRunning/leaderboard`; за `p2` `PATCH /api/me` с `displayName` `"ab"`, 25 символов, `"<b>x</b>"`, `"  Night Owl  "`; снова лидерборд; `PATCH` с `displayName: null`.
-- [ ] **Приёмка:** `p1` — `publicName = "SeedAlpha"`, `p2` — `Player-` + первые 6 символов id; невалидные значения — 400 `VALIDATION_ERROR`; `"Night Owl"` сохраняется после trim и виден в лидерборде; `null` возвращает `Player-…`; в ответах нет `email`, `name`, `image`. Глобального лидерборда нет (нет эндпоинта).
+### BE-28. Ник и лидерборд (SPEC §9 п.10)
+- [ ] **Шаги:** после `seed` открыть `GET /api/tournaments/:tRunning/leaderboard`; за `p2` `PATCH /api/me` с `displayName` `"ab"`, 25 символов, `"Night Owl"`, `"<b>x</b>"`, `"seedalpha"` (занят `p1` в другом регистре), `"Night_Owl"`; снова лидерборд; за `p2` `"NIGHT_owl"`; `PATCH` с `displayName: null`.
+- [ ] **Приёмка:** `p1` — `publicName = "SeedAlpha"`, `p2` — `Player-` + первые 6 символов id; `"ab"`, 25 символов, пробел, HTML — 400 `VALIDATION_ERROR`; `"seedalpha"` — 409 `DISPLAY_NAME_TAKEN`; `"Night_Owl"` — 200 и виден в лидерборде; `"NIGHT_owl"` (свой ник в другом регистре) — 200; `null` возвращает `Player-…`; в ответах нет `email`, `name`, `image`. Глобального лидерборда нет (нет эндпоинта).
 
 ### BE-29. Telegram Login и Auth (unit + API)
 - [ ] **Шаги:** в Vitest вызвать `authorize` Telegram-провайдера с корректно подписанными данными, с изменённым полем, с `auth_date` старше 24 ч (по `Clock`); дважды войти одним Telegram id.
@@ -193,7 +195,7 @@
 ## Дополнительные проверки ревью (Guardrails)
 - [ ] Нет покупок очков, жизней или иной платной логики для игрока.
 - [ ] Нет переводов в БД, сырого JSON-конфига без Zod, экономики Point Flows. Актив выплаты (`USDT`) — в типизированном конфиге `packages/shared`, не в БД.
-- [ ] Логика выбывания, победителя, пересчёта, бана и суммы выплаты (пропуск, ничья, отменённый матч, 1–5 матчей, `A = 0/1/≥2`, «воскрешение», floor) покрыта unit-тестами Vitest — обязательное условие вместо ревью человеком (SPEC §7 п.7).
+- [ ] Логика выбывания, победителя, пересчёта, бана и суммы выплаты (пропуск, ничья, отменённый матч, 1–5 матчей, `A = 0/1/≥2`, тайбрейк кандидатов, «воскрешение», floor и фиксация `prizePerWinner`, перенос провайдером ≤ 48 ч) покрыта unit-тестами Vitest — обязательное условие вместо ревью человеком (SPEC §7 п.7).
 - [ ] Симулятор недоступен в production (404) — см. BE-19.
 - [ ] Каждый мутирующий `/api/admin/*` пишет `AdminAuditLog` в той же транзакции (исключение — только `POST /api/admin/uploads/logo`, см. контракт §6).
 - [ ] fake-`SportsProvider` и симулятор не регистрируются вне `APP_ENV=staging|preview`.
