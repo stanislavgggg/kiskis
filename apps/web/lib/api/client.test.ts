@@ -16,7 +16,7 @@ describe('apiErrors messages', () => {
 });
 
 describe('apiFetch', () => {
-  it('маппит error.code контракта и маппит error.code', async () => {
+  it('маппит error.code контракта', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
