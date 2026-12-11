@@ -141,7 +141,10 @@ export async function setNow(now: Date | string): Promise<Res> {
   );
 }
 export async function shift(seconds: number): Promise<Res> {
-  return expectOk(await post(await adminActor(), `${SIM}/clock`, { shiftSeconds: seconds }), 'shift');
+  return expectOk(
+    await post(await adminActor(), `${SIM}/clock`, { shiftSeconds: seconds }),
+    'shift',
+  );
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -231,7 +234,10 @@ export async function adminRound(tid: string, roundId: string): Promise<Json> {
   return x!;
 }
 export async function adminMatch(id: string): Promise<Json> {
-  const r = expectOk(await get(await adminActor(), `/api/admin/matches?limit=200`), 'admin matches');
+  const r = expectOk(
+    await get(await adminActor(), `/api/admin/matches?limit=200`),
+    'admin matches',
+  );
   const m = (r.body.items as Json[]).find((x) => x.id === id);
   expect(m, `admin match ${id}`).toBeTruthy();
   return m!;

@@ -11,7 +11,7 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...ok, APP_ENV: 'qa' })).toThrow(/APP_ENV/);
   });
   it('rejects missing APP_ENV (fail-fast)', () => {
-    const { APP_ENV: _omit, ...noEnv } = ok;
+    const noEnv = { ...ok, APP_ENV: undefined };
     expect(() => loadConfig(noEnv)).toThrow(/APP_ENV/);
     expect(() => loadConfig({ ...ok, APP_ENV: '' })).toThrow(/APP_ENV/);
   });

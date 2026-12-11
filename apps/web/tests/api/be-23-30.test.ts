@@ -54,7 +54,12 @@ const status = async (u: string) => (await entryStatus(u, T.tRunning)).status as
 /** Завершает R2: p1/p2 с заданными прогнозами, матчи r2m1/r2m2 → исходы, settle. */
 async function playR2(
   preds: { p1: Json[]; p2: Json[] },
-  res: { r2m1: 'HOME' | 'DRAW' | 'AWAY'; r2m2: 'HOME' | 'DRAW' | 'AWAY'; s1?: [number, number]; s2?: [number, number] },
+  res: {
+    r2m1: 'HOME' | 'DRAW' | 'AWAY';
+    r2m2: 'HOME' | 'DRAW' | 'AWAY';
+    s1?: [number, number];
+    s2?: [number, number];
+  },
 ) {
   expectOk(await predict(await player(U.p1), R.tRunR2, preds.p1));
   expectOk(await predict(await player(U.p2), R.tRunR2, preds.p2));
@@ -67,7 +72,10 @@ async function playR2(
 describe('BE-23 победитель: последний выживший и делёж', () => {
   it('(а) единственный выживший → WINNER, турнир FINISHED, выплата 50.00 USDT один раз', async () => {
     await playR2(
-      { p1: [pk(M.r2m1, 'HOME'), pk(M.r2m2, 'HOME')], p2: [pk(M.r2m1, 'AWAY'), pk(M.r2m2, 'HOME')] },
+      {
+        p1: [pk(M.r2m1, 'HOME'), pk(M.r2m2, 'HOME')],
+        p2: [pk(M.r2m1, 'AWAY'), pk(M.r2m2, 'HOME')],
+      },
       { r2m1: 'HOME', r2m2: 'HOME' },
     );
     expect([await status(U.p1), await status(U.p2)]).toEqual(['WINNER', 'ELIMINATED']);
@@ -77,15 +85,19 @@ describe('BE-23 победитель: последний выживший и д�
     let pays = (await me(p1)).payouts as Json[];
     expect(pays).toHaveLength(1);
     expect([pays[0].amount, pays[0].asset, pays[0].status]).toEqual(['50.00', 'USDT', 'PENDING']);
-    const adminPays = expectOk(await get(await adminActor(), '/api/admin/payouts?limit=200')).body.items as Json[];
-    expect(adminPays.find((x) => x.tournamentId === T.tRunning || x.walletAddress === WALLET_A)?.walletAddress).toBe(WALLET_A);
+    const adminPays = expectOk(await get(await adminActor(), '/api/admin/payouts?limit=200')).body
+      .items as Json[];
+    expect(
+      adminPays.find((x) => x.tournamentId === T.tRunning || x.walletAddress === WALLET_A)
+        ?.walletAddress,
+    ).toBe(WALLET_A);
     expectOk(await patch(p1, '/api/me', { walletAddress: WALLET_B }));
     pays = (await me(p1)).payouts as Json[];
     expect(pays).toHaveLength(1);
     // снимок кошелька не меняется
-    const snap = (expectOk(await get(await adminActor(), '/api/admin/payouts?limit=200')).body.items as Json[]).filter(
-      (x) => x.walletAddress === WALLET_A || x.walletAddress === WALLET_B,
-    );
+    const snap = (
+      expectOk(await get(await adminActor(), '/api/admin/payouts?limit=200')).body.items as Json[]
+    ).filter((x) => x.walletAddress === WALLET_A || x.walletAddress === WALLET_B);
     expect(snap.map((x) => x.walletAddress)).toEqual([WALLET_A]);
     // повторный settle ничего не меняет
     expectOk(await simSettle(R.tRunR2));
@@ -99,7 +111,10 @@ describe('BE-23 победитель: последний выживший и д�
     expectOk(await patch(p1, '/api/me', { walletAddress: WALLET_A }));
     expectOk(await patch(p2, '/api/me', { walletAddress: WALLET_B }));
     await playR2(
-      { p1: [pk(M.r2m1, 'AWAY'), pk(M.r2m2, 'HOME')], p2: [pk(M.r2m1, 'AWAY'), pk(M.r2m2, 'HOME')] },
+      {
+        p1: [pk(M.r2m1, 'AWAY'), pk(M.r2m2, 'HOME')],
+        p2: [pk(M.r2m1, 'AWAY'), pk(M.r2m2, 'HOME')],
+      },
       { r2m1: 'HOME', r2m2: 'HOME' },
     );
     for (const u of [U.p1, U.p2]) {
@@ -122,7 +137,11 @@ describe('BE-23 победитель: последний выживший и д�
       { r2m1: 'HOME', r2m2: 'HOME', s2: [1, 0] },
     );
     const e2 = await entryStatus(U.p2, T.tRunning);
-    expect([await status(U.p1), e2.status, e2.eliminatedInRound]).toEqual(['WINNER', 'ELIMINATED', 2]);
+    expect([await status(U.p1), e2.status, e2.eliminatedInRound]).toEqual([
+      'WINNER',
+      'ELIMINATED',
+      2,
+    ]);
     expect((await adminTournament(T.tRunning)).prizePerWinner).toBe('50.00');
   });
   it('(в) оба угадали: оба ALIVE, RUNNING; ручной FINISHED до расчёта — 409; после — оба WINNER + TOURNAMENT_STATUS', async () => {
@@ -130,16 +149,24 @@ describe('BE-23 победитель: последний выживший и д�
     expectOk(await predict(await player(U.p1), R.tRunR2, [pk(M.r2m1, 'HOME'), pk(M.r2m2, 'HOME')]));
     expectOk(await predict(await player(U.p2), R.tRunR2, [pk(M.r2m1, 'HOME'), pk(M.r2m2, 'HOME')]));
     await passLock(s, T.tRunning, R.tRunR2);
-    expectErr(await post(adm, `/api/admin/tournaments/${T.tRunning}/status`, { status: 'FINISHED' }), 409, 'INVALID_STATUS_TRANSITION');
+    expectErr(
+      await post(adm, `/api/admin/tournaments/${T.tRunning}/status`, { status: 'FINISHED' }),
+      409,
+      'INVALID_STATUS_TRANSITION',
+    );
     await finish(M.r2m1, 'HOME');
     await finish(M.r2m2, 'HOME');
     expectOk(await simSettle(R.tRunR2));
     expect([await status(U.p1), await status(U.p2)]).toEqual(['ALIVE', 'ALIVE']);
     expect((await adminTournament(T.tRunning)).status).toBe('RUNNING');
     const known = new Set((await audit(`entityId=${T.tRunning}`)).map((l) => l.id));
-    expectOk(await post(adm, `/api/admin/tournaments/${T.tRunning}/status`, { status: 'FINISHED' }));
+    expectOk(
+      await post(adm, `/api/admin/tournaments/${T.tRunning}/status`, { status: 'FINISHED' }),
+    );
     expect([await status(U.p1), await status(U.p2)]).toEqual(['WINNER', 'WINNER']);
-    const rec = (await audit(`entityId=${T.tRunning}`)).filter((l) => l.action === 'TOURNAMENT_STATUS' && !known.has(l.id));
+    const rec = (await audit(`entityId=${T.tRunning}`)).filter(
+      (l) => l.action === 'TOURNAMENT_STATUS' && !known.has(l.id),
+    );
     expect(rec).toHaveLength(1);
     expect((rec[0].meta.winnerEntryIds as string[]).length).toBe(2);
   });
@@ -154,33 +181,55 @@ describe('BE-24 перенос раунда', () => {
     await passLock(s, T.tRunning, R.tRunR2);
     expectOk(await cancelMatch(M.r2m1));
     expectOk(await cancelMatch(M.r2m2));
-    await waitFor(async () => (await adminRound(T.tRunning, R.tRunR2)).needsAdminDecision === true, 'needsAdminDecision');
+    await waitFor(
+      async () => (await adminRound(T.tRunning, R.tRunR2)).needsAdminDecision === true,
+      'needsAdminDecision',
+    );
     const now = new Date(new Date((await roundOf(T.tRunning, R.tRunR2)).lockAt).getTime() + 1000);
     expectErr(
-      await patch(adm, `/api/admin/rounds/${R.tRunR2}`, { postpone: true, lockAt: new Date(now.getTime() - H).toISOString() }),
+      await patch(adm, `/api/admin/rounds/${R.tRunR2}`, {
+        postpone: true,
+        lockAt: new Date(now.getTime() - H).toISOString(),
+      }),
       422,
       'LOCK_IN_PAST',
     );
     const newLock = new Date(now.getTime() + H).toISOString();
-    expectOk(await patch(adm, `/api/admin/rounds/${R.tRunR2}`, { postpone: true, lockAt: newLock }));
+    expectOk(
+      await patch(adm, `/api/admin/rounds/${R.tRunR2}`, { postpone: true, lockAt: newLock }),
+    );
     const r = await adminRound(T.tRunning, R.tRunR2);
     expect([r.status, r.needsAdminDecision, r.lockAt]).toEqual(['PENDING', false, newLock]);
     expect(r.postponedAt).toBeTruthy();
     expect(Math.abs(new Date(r.postponedAt).getTime() - now.getTime())).toBeLessThan(60_000); // время Clock
     const before = (await entryStatus(U.p1, T.tRunning)).predictions as Json[];
     expect(before.filter((x) => x.matchId === M.r2m1)).toHaveLength(1); // старые прогнозы на месте
-    expect((await audit(`entityId=${R.tRunR2}`)).some((l) => l.action === 'ROUND_POSTPONE')).toBe(true);
+    expect((await audit(`entityId=${R.tRunR2}`)).some((l) => l.action === 'ROUND_POSTPONE')).toBe(
+      true,
+    );
     expectOk(await put(adm, `/api/admin/rounds/${R.tRunR2}/matches`, { matchIds: [M.fake1] }));
     expectOk(await predict(p1, R.tRunR2, [pk(M.fake1, 'HOME')]));
     expectOk(await predict(p1, R.tRunR2, [pk(M.fake1, 'AWAY')]));
-    const preds = ((await entryStatus(U.p1, T.tRunning)).predictions as Json[]).filter((x) => x.matchId === M.fake1);
+    const preds = ((await entryStatus(U.p1, T.tRunning)).predictions as Json[]).filter(
+      (x) => x.matchId === M.fake1,
+    );
     expect(preds.map((x) => x.pick)).toEqual(['AWAY']);
-    expectErr(await patch(adm, `/api/admin/rounds/${R.tRunR1}`, { postpone: true, lockAt: new Date(now.getTime() + 2 * H).toISOString() }), 409, 'ROUND_NOT_EDITABLE');
+    expectErr(
+      await patch(adm, `/api/admin/rounds/${R.tRunR1}`, {
+        postpone: true,
+        lockAt: new Date(now.getTime() + 2 * H).toISOString(),
+      }),
+      409,
+      'ROUND_NOT_EDITABLE',
+    );
   });
   it('перенос с lockAt позже startsAt не отменённого матча — 422 LOCK_AFTER_KICKOFF', async () => {
     const adm = await adminActor();
     expectErr(
-      await patch(adm, `/api/admin/rounds/${R.tOpenR1}`, { postpone: true, lockAt: at(24 * H + 7 * H) }),
+      await patch(adm, `/api/admin/rounds/${R.tOpenR1}`, {
+        postpone: true,
+        lockAt: at(24 * H + 7 * H),
+      }),
       422,
       'LOCK_AFTER_KICKOFF',
     );
@@ -197,7 +246,9 @@ describe('BE-25 override в SETTLED-раунде', () => {
     expectOk(await post(adm, `/api/admin/matches/${M.r1m1}/override`, body));
     expect([await status(U.p1), await status(U.p2)]).toEqual(['WINNER', 'WINNER']);
     expect((await adminTournament(T.tRunning)).status).toBe('FINISHED');
-    const recs = (await audit(`entityId=${M.r1m1}`)).filter((l) => l.action === 'MATCH_OVERRIDE' && !known.has(l.id));
+    const recs = (await audit(`entityId=${M.r1m1}`)).filter(
+      (l) => l.action === 'MATCH_OVERRIDE' && !known.has(l.id),
+    );
     expect(recs).toHaveLength(1);
     expect(recs[0].meta.resettledRoundId).toBe(R.tRunR1);
     const payoutsBefore = ((await me(p1)).payouts as Json[]).length;
@@ -210,18 +261,39 @@ describe('BE-25 override в SETTLED-раунде', () => {
   it('(б) запрещённые пересчёты — 409 ROUND_RESETTLE_FORBIDDEN, данные не меняются', async () => {
     const adm = await adminActor();
     // турнир FINISHED
-    expectErr(await post(adm, `/api/admin/matches/${M.tFinM1}/override`, { status: 'FINISHED', winner: 'AWAY' }), 409, 'ROUND_RESETTLE_FORBIDDEN');
+    expectErr(
+      await post(adm, `/api/admin/matches/${M.tFinM1}/override`, {
+        status: 'FINISHED',
+        winner: 'AWAY',
+      }),
+      409,
+      'ROUND_RESETTLE_FORBIDDEN',
+    );
     expectErr(await cancelMatch(M.tFinM1), 409, 'ROUND_RESETTLE_FORBIDDEN');
     // R2 рассчитан с двумя выжившими → R1 уже не последний
     await playR2(
-      { p1: [pk(M.r2m1, 'HOME'), pk(M.r2m2, 'HOME')], p2: [pk(M.r2m1, 'HOME'), pk(M.r2m2, 'HOME')] },
+      {
+        p1: [pk(M.r2m1, 'HOME'), pk(M.r2m2, 'HOME')],
+        p2: [pk(M.r2m1, 'HOME'), pk(M.r2m2, 'HOME')],
+      },
       { r2m1: 'HOME', r2m2: 'HOME' },
     );
     expect((await adminTournament(T.tRunning)).status).toBe('RUNNING');
-    expectErr(await post(adm, `/api/admin/matches/${M.r1m1}/override`, { status: 'FINISHED', winner: 'AWAY' }), 409, 'ROUND_RESETTLE_FORBIDDEN');
+    expectErr(
+      await post(adm, `/api/admin/matches/${M.r1m1}/override`, {
+        status: 'FINISHED',
+        winner: 'AWAY',
+      }),
+      409,
+      'ROUND_RESETTLE_FORBIDDEN',
+    );
     expect((await adminMatch(M.r1m1)).winner).toBe('HOME');
     // override со status ≠ FINISHED в SETTLED-раунде
-    expectErr(await post(adm, `/api/admin/matches/${M.r2m1}/override`, { status: 'SCHEDULED' }), 409, 'ROUND_RESETTLE_FORBIDDEN');
+    expectErr(
+      await post(adm, `/api/admin/matches/${M.r2m1}/override`, { status: 'SCHEDULED' }),
+      409,
+      'ROUND_RESETTLE_FORBIDDEN',
+    );
     expect((await adminMatch(M.r2m1)).status).toBe('FINISHED');
     // cancel: первый не-последний допустим, последний не отменённый — 409
     const c1 = await cancelMatch(M.r2m1);
@@ -240,7 +312,9 @@ describe('BE-26 бан участника турнира', () => {
     expectOk(await post(adm, `/api/admin/users/${U.p1}/ban`));
     const e = await entryStatus(U.p1, T.tRunning);
     expect([e.status, e.eliminatedInRound, e.eliminationReason]).toEqual(['ELIMINATED', 2, 'BAN']);
-    const rec = (await audit(`entityId=${U.p1}`)).filter((l) => l.action === 'USER_BAN' && !known.has(l.id));
+    const rec = (await audit(`entityId=${U.p1}`)).filter(
+      (l) => l.action === 'USER_BAN' && !known.has(l.id),
+    );
     expect(rec).toHaveLength(1);
     expect(rec[0].meta.eliminatedEntryIds).toEqual([entryId]);
     expect((await adminTournament(T.tRunning)).status).toBe('RUNNING');
@@ -253,7 +327,8 @@ describe('BE-26 бан участника турнира', () => {
     await finish(M.r2m2, 'HOME');
     expectOk(await simSettle(R.tRunR2));
     expect([await status(U.p1), await status(U.p2)]).toEqual(['ELIMINATED', 'WINNER']);
-    const lb = expectOk(await get(p1, `/api/tournaments/${T.tRunning}/leaderboard`)).body.items as Json[];
+    const lb = expectOk(await get(p1, `/api/tournaments/${T.tRunning}/leaderboard`)).body
+      .items as Json[];
     expect(lb.find((x) => x.userId === U.p1)?.status).toBe('ELIMINATED');
   });
 });
@@ -268,7 +343,8 @@ describe('BE-27 статусы провайдера', () => {
     status: 'SCHEDULED',
     ...over,
   });
-  const setFx = async (over: Json) => expectOk(await put(await adminActor(), `${SIM}/provider/fixtures/fake-1`, fx(over)));
+  const setFx = async (over: Json) =>
+    expectOk(await put(await adminActor(), `${SIM}/provider/fixtures/fake-1`, fx(over)));
   const sync = async () => expectOk(await post(await adminActor(), `${SIM}/provider/sync`)).body;
 
   it('(а) POSTPONED +47 ч → SCHEDULED; затем +49 ч от исходного → CANCELLED', async () => {
@@ -277,7 +353,8 @@ describe('BE-27 статусы провайдера', () => {
     let m = await adminMatch(M.fake1);
     expect(m.status).toBe('SCHEDULED');
     expect(new Date(m.startsAt).toISOString()).toBe(at(24 * H + 47 * H));
-    if ('originalStartsAt' in m) expect(new Date(m.originalStartsAt).toISOString()).toBe(at(24 * H));
+    if ('originalStartsAt' in m)
+      expect(new Date(m.originalStartsAt).toISOString()).toBe(at(24 * H));
     await setFx({ status: 'POSTPONED', startsAt: at(24 * H + 49 * H) });
     await sync();
     m = await adminMatch(M.fake1);
@@ -299,7 +376,9 @@ describe('BE-27 статусы провайдера', () => {
   }
   it('(г) перенос раньше lockAt раунда → матч SCHEDULED, раунд needsAdminDecision', async () => {
     const adm = await adminActor();
-    expectOk(await put(adm, `/api/admin/rounds/${R.tOpenR1}/matches`, { matchIds: [M.tOpenM1, M.fake1] }));
+    expectOk(
+      await put(adm, `/api/admin/rounds/${R.tOpenR1}/matches`, { matchIds: [M.tOpenM1, M.fake1] }),
+    );
     await setFx({ status: 'POSTPONED', startsAt: at(23 * H) });
     await sync();
     const m = await adminMatch(M.fake1);
@@ -351,56 +430,92 @@ describe('BE-28 ник и лидерборд', () => {
 describe('BE-29 Telegram Login (HTTP-уровень)', () => {
   const token = process.env.QA_TELEGRAM_BOT_TOKEN; // тот же, что AUTH_TELEGRAM_BOT_TOKEN окружения
   const sign = (fields: Record<string, string>) => {
-    const check = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join('\n');
+    const check = Object.keys(fields)
+      .sort()
+      .map((k) => `${k}=${fields[k]}`)
+      .join('\n');
     const key = createHash('sha256').update(token!).digest();
     return createHmac('sha256', key).update(check).digest('hex');
   };
-  async function login(fields: Record<string, string>, extraCookie = ''): Promise<{ status: number; cookie: string | null; location: string | null }> {
+  async function login(
+    fields: Record<string, string>,
+    extraCookie = '',
+  ): Promise<{ status: number; cookie: string | null; location: string | null }> {
     const csrfRes = await fetch(`${BASE_URL}/api/auth/csrf`);
     const csrf = (await csrfRes.json()).csrfToken as string;
-    const csrfCookie = (csrfRes.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ');
-    const form = new URLSearchParams({ csrfToken: csrf, callbackUrl: BASE_URL, json: 'true', ...fields });
+    const csrfCookie = (csrfRes.headers.getSetCookie?.() ?? [])
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    const form = new URLSearchParams({
+      csrfToken: csrf,
+      callbackUrl: BASE_URL,
+      json: 'true',
+      ...fields,
+    });
     const r = await fetch(`${BASE_URL}/api/auth/callback/telegram`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: [csrfCookie, extraCookie].filter(Boolean).join('; ') },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        cookie: [csrfCookie, extraCookie].filter(Boolean).join('; '),
+      },
       body: form,
       redirect: 'manual',
     });
-    const sc = (r.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).find((c) => /session-token=/.test(c));
+    const sc = (r.headers.getSetCookie?.() ?? [])
+      .map((c) => c.split(';')[0])
+      .find((c) => /session-token=/.test(c));
     return { status: r.status, cookie: sc ?? null, location: r.headers.get('location') };
   }
-  const base = (id: string, authDate: Date) => ({ id, first_name: 'Qa', auth_date: String(Math.floor(authDate.getTime() / 1000)) });
-  it.skipIf(!token)('корректная подпись — вход; подмена/устаревшие — отказ; повторный вход — тот же User; трекинг +1 один раз', async () => {
-    const adm = await adminActor();
-    const links = async () => ((await get(adm, '/api/admin/tracking-links?limit=200')).body.items as Json[]).find((l) => l.id === s.ids.links.seed)!;
-    const regs0 = (await links()).registrations as number;
-    const now = new Date(s.now);
-    const tgId = String(700_000_000 + Math.floor(Math.random() * 1e6));
-    const f = base(tgId, now);
-    const good = await login({ ...f, hash: sign(f) }, 'lp_track=SEED1; kiskis_track=SEED1');
-    expect(good.cookie, `login failed: ${good.status} ${good.location}`).toBeTruthy();
-    const u1 = await me({ cookie: good.cookie });
-    expect(u1.email).toBeNull();
-    const tampered = await login({ ...f, first_name: 'Evil', hash: sign(f) });
-    expect(tampered.cookie).toBeNull();
-    const old = base(String(Number(tgId) + 1), new Date(now.getTime() - 25 * H));
-    expect((await login({ ...old, hash: sign(old) })).cookie).toBeNull();
-    const again = await login({ ...f, hash: sign(f) });
-    expect(again.cookie).toBeTruthy();
-    expect((await me({ cookie: again.cookie })).id).toBe(u1.id);
-    void regs0;
-    void anon;
-    void api;
+  const base = (id: string, authDate: Date) => ({
+    id,
+    first_name: 'Qa',
+    auth_date: String(Math.floor(authDate.getTime() / 1000)),
   });
+  it.skipIf(!token)(
+    'корректная подпись — вход; подмена/устаревшие — отказ; повторный вход — тот же User; трекинг +1 один раз',
+    async () => {
+      const adm = await adminActor();
+      const links = async () =>
+        ((await get(adm, '/api/admin/tracking-links?limit=200')).body.items as Json[]).find(
+          (l) => l.id === s.ids.links.seed,
+        )!;
+      const regs0 = (await links()).registrations as number;
+      const now = new Date(s.now);
+      const tgId = String(700_000_000 + Math.floor(Math.random() * 1e6));
+      const f = base(tgId, now);
+      const good = await login({ ...f, hash: sign(f) }, 'lp_track=SEED1; kiskis_track=SEED1');
+      expect(good.cookie, `login failed: ${good.status} ${good.location}`).toBeTruthy();
+      const u1 = await me({ cookie: good.cookie });
+      expect(u1.email).toBeNull();
+      const tampered = await login({ ...f, first_name: 'Evil', hash: sign(f) });
+      expect(tampered.cookie).toBeNull();
+      const old = base(String(Number(tgId) + 1), new Date(now.getTime() - 25 * H));
+      expect((await login({ ...old, hash: sign(old) })).cookie).toBeNull();
+      const again = await login({ ...f, hash: sign(f) });
+      expect(again.cookie).toBeTruthy();
+      expect((await me({ cookie: again.cookie })).id).toBe(u1.id);
+      void regs0;
+      void anon;
+      void api;
+    },
+  );
 });
 
 describe('BE-30 автоматический старт турнира при закрытии приёма', () => {
   it('now+4h+1s: tBasketR1 LOCKED, tOpenBasket RUNNING, join 409, tOpen остаётся OPEN', async () => {
     await setNow(at(4 * H + 1000));
-    await waitFor(async () => (await roundOf(T.tOpenBasket, R.tBasketR1)).status === 'LOCKED', 'basket round LOCKED');
+    await waitFor(
+      async () => (await roundOf(T.tOpenBasket, R.tBasketR1)).status === 'LOCKED',
+      'basket round LOCKED',
+    );
     const p3 = await player(U.p3);
-    await waitFor(async () => (await adminTournament(T.tOpenBasket)).status === 'RUNNING', 'tOpenBasket RUNNING');
-    expect(((await post(p3, `/api/tournaments/${T.tOpenBasket}/join`)).body as Json).error.code).toBe('TOURNAMENT_NOT_OPEN');
+    await waitFor(
+      async () => (await adminTournament(T.tOpenBasket)).status === 'RUNNING',
+      'tOpenBasket RUNNING',
+    );
+    expect(
+      ((await post(p3, `/api/tournaments/${T.tOpenBasket}/join`)).body as Json).error.code,
+    ).toBe('TOURNAMENT_NOT_OPEN');
     expect((await adminTournament(T.tOpen)).status).toBe('OPEN');
   });
 });

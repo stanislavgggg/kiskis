@@ -50,7 +50,11 @@ beforeEach(async () => {
 
 const pickOf = (matchId: string, pick: string, extra: object = {}) => ({ matchId, pick, ...extra });
 const myPreds = async (userId: string, tid: string) =>
-  ((await entryStatus(userId, tid)).predictions as { matchId: string; pick: string; skillScore: string | null }[]);
+  (await entryStatus(userId, tid)).predictions as {
+    matchId: string;
+    pick: string;
+    skillScore: string | null;
+  }[];
 
 describe('BE-01 прогноз на границе дедлайна', () => {
   it('lockAt−1 c принят (200), lockAt+1 c — 422 ROUND_LOCKED, БД не меняется, раунд → LOCKED', async () => {
@@ -73,7 +77,11 @@ describe('BE-01 прогноз на границе дедлайна', () => {
   it('ровно lockAt (now >= lockAt) — уже закрыт', async () => {
     const lockAt = new Date((await roundOf(T.tRunning, R.tRunR2)).lockAt).getTime();
     await setNow(lockAt);
-    expectErr(await predict(await player(U.p1), R.tRunR2, [pickOf(M.r2m1, 'HOME')]), 422, 'ROUND_LOCKED');
+    expectErr(
+      await predict(await player(U.p1), R.tRunR2, [pickOf(M.r2m1, 'HOME')]),
+      422,
+      'ROUND_LOCKED',
+    );
   });
 });
 
@@ -220,7 +228,8 @@ describe('BE-06 доступ к чужим данным и админ-API', () =
     const my = await me(p1);
     expect(my.id).toBe(U.p1);
     // кошелёк p7 не утекает в публичные ответы
-    const users = expectOk(await get(await adminActor(), '/api/admin/users?limit=200')).body.items as {
+    const users = expectOk(await get(await adminActor(), '/api/admin/users?limit=200')).body
+      .items as {
       id: string;
       walletAddress: string | null;
     }[];
@@ -273,7 +282,12 @@ describe('BE-07 пропуск прогноза', () => {
 describe('BE-08 ручной матч и логотипы', () => {
   it('создание MANUAL с логотипами, включение в раунд, видимость игроку; импорт не дублирует', async () => {
     const adm = await adminActor();
-    const up = await api(adm, 'POST', '/api/admin/uploads/logo', logoForm(PNG_1PX, 'image/png', 'l.png'));
+    const up = await api(
+      adm,
+      'POST',
+      '/api/admin/uploads/logo',
+      logoForm(PNG_1PX, 'image/png', 'l.png'),
+    );
     expect(up.status, up.text).toBe(200);
     const logo = up.body.url as string;
     expect(logo).toBeTruthy();
@@ -292,9 +306,15 @@ describe('BE-08 ручной матч и логотипы', () => {
     );
     expect(c.body.source).toBe('MANUAL');
     expect(c.body.roundId).toBeNull();
-    expectOk(await put(adm, `/api/admin/rounds/${R.tOpenR1}/matches`, { matchIds: [M.tOpenM1, c.body.id] }));
+    expectOk(
+      await put(adm, `/api/admin/rounds/${R.tOpenR1}/matches`, {
+        matchIds: [M.tOpenM1, c.body.id],
+      }),
+    );
     const t = await tournament(await player(U.p3), T.tOpen);
-    const ms = (t.rounds as { matches: { id: string; homeLogoUrl: string }[] }[]).flatMap((r) => r.matches);
+    const ms = (t.rounds as { matches: { id: string; homeLogoUrl: string }[] }[]).flatMap(
+      (r) => r.matches,
+    );
     expect(ms.find((m) => m.id === c.body.id)?.homeLogoUrl).toBe(logo);
     const img = await fetch(new URL(logo, process.env.QA_BASE_URL).toString());
     expect(img.status).toBe(200);
@@ -318,7 +338,9 @@ describe('BE-08 ручной матч и логотипы', () => {
     const i2 = expectOk(await post(adm, '/api/admin/matches/import', body), 'import 2');
     expect(i1.body.created).toBeGreaterThanOrEqual(1);
     expect(i2.body.created).toBe(0);
-    const imported = (await adminMatchList('source=API')).filter((m) => m.externalId === 'qa-import-1');
+    const imported = (await adminMatchList('source=API')).filter(
+      (m) => m.externalId === 'qa-import-1',
+    );
     expect(imported).toHaveLength(1);
   });
 });
@@ -330,8 +352,17 @@ describe('BE-09 override отменённого матча', () => {
     const [c0, o0] = [await auditCount(q, 'MATCH_CANCEL'), await auditCount(q, 'MATCH_OVERRIDE')];
     expectOk(await cancelMatch(M.r2m1));
     expect((await adminMatch(M.r2m1)).status).toBe('CANCELLED');
-    expectErr(await post(adm, `/api/admin/matches/${M.r2m1}/override`, { status: 'FINISHED' }), 400, 'VALIDATION_ERROR');
-    expectOk(await post(adm, `/api/admin/matches/${M.r2m1}/override`, { status: 'FINISHED', winner: 'HOME' }));
+    expectErr(
+      await post(adm, `/api/admin/matches/${M.r2m1}/override`, { status: 'FINISHED' }),
+      400,
+      'VALIDATION_ERROR',
+    );
+    expectOk(
+      await post(adm, `/api/admin/matches/${M.r2m1}/override`, {
+        status: 'FINISHED',
+        winner: 'HOME',
+      }),
+    );
     const m = await adminMatch(M.r2m1);
     expect([m.status, m.winner]).toEqual(['FINISHED', 'HOME']);
     expect(m.overriddenBy).toBeTruthy();
@@ -350,7 +381,10 @@ describe('BE-09 override отменённого матча', () => {
 describe('BE-10 бан мультиаккаунта', () => {
   it('забаненный: прогноз и join — 403 USER_BANNED, данные сохранены; после unban новое вступление и прогноз проходят', async () => {
     const adm = await adminActor();
-    const [b0, u0] = [await auditCount(`entityId=${U.p3}`, 'USER_BAN'), await auditCount(`entityId=${U.p3}`, 'USER_UNBAN')];
+    const [b0, u0] = [
+      await auditCount(`entityId=${U.p3}`, 'USER_BAN'),
+      await auditCount(`entityId=${U.p3}`, 'USER_UNBAN'),
+    ];
     const p3 = await player(U.p3);
     expectOk(await post(p3, `/api/tournaments/${T.tOpen}/join`));
     expectOk(await predict(p3, R.tOpenR1, [pickOf(M.tOpenM1, 'HOME')]));
@@ -383,13 +417,21 @@ describe('BE-11 забаненный среди победителей', () => {
     const banLog = (await audit(`entityId=${U.p7}`)).filter((l) => l.action === 'USER_BAN');
     expect(banLog.length - b0).toBe(1);
     expect(banLog[0].meta.deletedPayoutIds).toEqual([s.ids.payouts.p7]); // новые записи сверху
-    expectErr(await post(adm, `/api/admin/payouts/${s.ids.payouts.p7}/mark-paid`), 404, 'NOT_FOUND');
+    expectErr(
+      await post(adm, `/api/admin/payouts/${s.ids.payouts.p7}/mark-paid`),
+      404,
+      'NOT_FOUND',
+    );
 
     const p8 = await player(U.p8);
     expectOk(await patch(p8, '/api/me', { walletAddress: WALLET_A }));
     const payouts = (await me(p8)).payouts as { amount: string; asset: string; status: string }[];
     expect(payouts).toHaveLength(1);
-    expect([payouts[0].amount, payouts[0].asset, payouts[0].status]).toEqual(['50.00', 'USDT', 'PENDING']);
+    expect([payouts[0].amount, payouts[0].asset, payouts[0].status]).toEqual([
+      '50.00',
+      'USDT',
+      'PENDING',
+    ]);
     expectOk(await post(adm, `/api/admin/users/${U.p8}/ban`));
     expect(((await me(p8)).payouts as unknown[]).length).toBe(0);
   });
@@ -401,7 +443,11 @@ describe('BE-12 skillScore', () => {
     expectOk(await predict(p1, R.tRunR2, [pickOf(M.r2m1, 'HOME', { skillScore: '2-0' })]));
     expectOk(await predict(p1, R.tRunR2, [pickOf(M.r2m2, 'HOME')]));
     for (const bad of ['abc', '<script>', '1000-0', '-1-0', '2:0', '']) {
-      expectErr(await predict(p1, R.tRunR2, [pickOf(M.r2m1, 'AWAY', { skillScore: bad })]), 400, 'VALIDATION_ERROR');
+      expectErr(
+        await predict(p1, R.tRunR2, [pickOf(M.r2m1, 'AWAY', { skillScore: bad })]),
+        400,
+        'VALIDATION_ERROR',
+      );
     }
     const preds = await myPreds(U.p1, T.tRunning);
     const x = preds.find((p) => p.matchId === M.r2m1)!;
@@ -410,19 +456,34 @@ describe('BE-12 skillScore', () => {
     const p3 = await player(U.p3);
     expectOk(await post(p3, `/api/tournaments/${T.tOpenBasket}/join`));
     expectOk(await predict(p3, R.tBasketR1, [pickOf(M.basket1, 'HOME', { skillScore: '101-98' })]));
-    expectErr(await predict(p3, R.tBasketR1, [pickOf(M.basket1, 'HOME', { skillScore: '100-100' })]), 400, 'VALIDATION_ERROR');
+    expectErr(
+      await predict(p3, R.tBasketR1, [pickOf(M.basket1, 'HOME', { skillScore: '100-100' })]),
+      400,
+      'VALIDATION_ERROR',
+    );
     expect((await myPreds(U.p3, T.tOpenBasket))[0].skillScore).toBe('101-98');
   });
   it('skillScore не влияет на выбывание; в лидерборде при равенстве выше больше точных счётов', async () => {
     const [p1, p2] = [await player(U.p1), await player(U.p2)];
-    expectOk(await predict(p1, R.tRunR2, [pickOf(M.r2m1, 'HOME', { skillScore: '2-0' }), pickOf(M.r2m2, 'HOME', { skillScore: '9-9' })]));
-    expectOk(await predict(p2, R.tRunR2, [pickOf(M.r2m1, 'HOME'), pickOf(M.r2m2, 'HOME', { skillScore: '1-0' })]));
+    expectOk(
+      await predict(p1, R.tRunR2, [
+        pickOf(M.r2m1, 'HOME', { skillScore: '2-0' }),
+        pickOf(M.r2m2, 'HOME', { skillScore: '9-9' }),
+      ]),
+    );
+    expectOk(
+      await predict(p2, R.tRunR2, [
+        pickOf(M.r2m1, 'HOME'),
+        pickOf(M.r2m2, 'HOME', { skillScore: '1-0' }),
+      ]),
+    );
     await passLock(s, T.tRunning, R.tRunR2);
     await finish(M.r2m1, 'HOME', [2, 0]);
     await finish(M.r2m2, 'HOME', [1, 0]);
     expectOk(await simSettle(R.tRunR2));
     // p2 один точный (1-0), p1 один точный (2-0) → равенство; сделаем p1 лидером: нет — проверяем лишь, что оба живы и порядок валиден
-    for (const u of [U.p1, U.p2]) expect((await entryStatus(u, T.tRunning)).status).not.toBe('ELIMINATED');
+    for (const u of [U.p1, U.p2])
+      expect((await entryStatus(u, T.tRunning)).status).not.toBe('ELIMINATED');
     const lb = expectOk(await get(p1, `/api/tournaments/${T.tRunning}/leaderboard`)).body.items as {
       userId: string;
       exactSkillScores: number;
@@ -431,7 +492,12 @@ describe('BE-12 skillScore', () => {
   });
   it('два выживших отличаются только точным счётом — выше тот, у кого больше точных', async () => {
     const [p1, p2] = [await player(U.p1), await player(U.p2)];
-    expectOk(await predict(p1, R.tRunR2, [pickOf(M.r2m1, 'HOME', { skillScore: '2-0' }), pickOf(M.r2m2, 'HOME', { skillScore: '1-0' })]));
+    expectOk(
+      await predict(p1, R.tRunR2, [
+        pickOf(M.r2m1, 'HOME', { skillScore: '2-0' }),
+        pickOf(M.r2m2, 'HOME', { skillScore: '1-0' }),
+      ]),
+    );
     expectOk(await predict(p2, R.tRunR2, [pickOf(M.r2m1, 'HOME'), pickOf(M.r2m2, 'HOME')]));
     await passLock(s, T.tRunning, R.tRunR2);
     await finish(M.r2m1, 'HOME', [2, 0]);
