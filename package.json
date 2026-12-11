@@ -10,7 +10,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "vitest run --no-file-parallelism",
     "db:generate": "pnpm --filter @kiskis/db generate",
     "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma"
   },
