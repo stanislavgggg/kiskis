@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-/** «Сейчас» по серверным часам (клиентское время + смещение из заголовка Date), тик раз в секунду. */
+/** «Сейчас» по серверным часам (клиентское время + смещение из заголовка X-Server-Now), тик раз в секунду. */
 export function useServerNow(clockOffset: number): number {
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => {
