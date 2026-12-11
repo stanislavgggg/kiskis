@@ -17,11 +17,11 @@ import { toast } from '@/components/ui/toast';
 import { PickSelector, type Pick as UiPick } from '@/components/brand/pick-selector';
 import { apiFetch, ApiClientError } from '@/lib/api/client';
 import { formatDateTime } from '@/lib/format';
+import { buildPredictionItems, isPredictable } from '@/lib/predictions';
 import { useApiErrorText } from './api-error';
 import type { MyEntry, PublicRound } from './types';
 
 const TO_UI: Record<ApiPick, UiPick> = { HOME: '1', DRAW: 'X', AWAY: '2' };
-const TO_API: Record<UiPick, ApiPick> = { '1': 'HOME', X: 'DRAW', '2': 'AWAY' };
 
 interface Row {
   pick: UiPick | null;
@@ -82,17 +82,10 @@ export function PredictionForm({
   };
 
   const save = async () => {
-    const items: PutPredictionsBody['predictions'] = [];
     for (const m of round.matches) {
-      const r = rows[m.id];
-      if (!r?.pick) continue;
-      if (validity(m.id, m.sport)) return;
-      items.push({
-        matchId: m.id,
-        pick: TO_API[r.pick],
-        ...(r.home !== '' ? { skillScore: `${r.home}-${r.away}` } : {}),
-      });
+      if (rows[m.id]?.pick && isPredictable(m) && validity(m.id, m.sport)) return;
     }
+    const items: PutPredictionsBody['predictions'] = buildPredictionItems(round.matches, rows);
     if (items.length === 0) {
       setFormError(t('nothingToSave'));
       return;
@@ -122,7 +115,7 @@ export function PredictionForm({
     <div className="flex flex-col gap-4" data-testid="prediction-form" data-locked={locked}>
       {round.matches.map((m) => {
         const row = rows[m.id]!;
-        const predictable = m.status === 'SCHEDULED' || m.status === 'LIVE';
+        const predictable = isPredictable(m);
         const disabled = locked || !predictable || saving;
         const err = validity(m.id, m.sport);
         return (

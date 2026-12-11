@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
+import { safeCallbackPath } from '@/lib/safe-callback';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -46,7 +47,6 @@ function TelegramWidget({
     s.setAttribute('data-telegram-login', botUsername);
     s.setAttribute('data-size', 'large');
     s.setAttribute('data-userpic', 'false');
-    s.setAttribute('data-request-access', 'write');
     s.setAttribute('data-onauth', 'onLastPickTelegramAuth(user)');
     el.appendChild(s);
     return () => {
@@ -104,7 +104,7 @@ export function SignInForm({
         redirect: false,
       });
       if (res?.error) setError('CredentialsSignin');
-      else window.location.assign(callbackUrl);
+      else window.location.assign(safeCallbackPath(callbackUrl));
     } catch {
       setError('default');
     }

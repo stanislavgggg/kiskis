@@ -168,7 +168,9 @@ export function TournamentView({ id }: { id: string }) {
               <>
                 <p className="text-sm">{t('signInToJoin')}</p>
                 <Button asChild data-testid="join-sign-in">
-                  <Link href="/signin">{tc('signIn')}</Link>
+                  <Link href={`/signin?callbackUrl=${encodeURIComponent(`/tournaments/${id}`)}`}>
+                    {tc('signIn')}
+                  </Link>
                 </Button>
               </>
             ) : (

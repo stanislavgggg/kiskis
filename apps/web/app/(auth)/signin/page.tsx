@@ -1,4 +1,5 @@
 import { enabledAuthProviders, loadAuthEnv } from '@kiskis/shared';
+import { safeCallbackPath } from '@/lib/safe-callback';
 import { SignInForm, type SignInProviders } from '@/components/player/signin-form';
 
 // Провайдеры зависят от env рантайма — не пререндерим на сборке.
@@ -12,10 +13,6 @@ function providers(): SignInProviders {
   }
 }
 
-function safeCallback(v: string | undefined): string {
-  return v && v.startsWith('/') && !v.startsWith('//') ? v : '/tournaments';
-}
-
 export default async function Page({
   searchParams,
 }: {
@@ -26,7 +23,7 @@ export default async function Page({
     <SignInForm
       providers={providers()}
       telegramBot={process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || null}
-      callbackUrl={safeCallback(sp.callbackUrl)}
+      callbackUrl={safeCallbackPath(sp.callbackUrl)}
       errorCode={sp.error ?? null}
     />
   );
