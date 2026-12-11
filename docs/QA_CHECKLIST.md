@@ -87,8 +87,9 @@
 - [ ] **Приёмка:** на каждое действие ровно одна запись с верными `actor`, `action` (`TOURNAMENT_CREATE`, `ROUND_CREATE`, `ROUND_MATCHES_SET`, `ROUND_POSTPONE`, `MATCH_CREATE`, `MATCH_CANCEL`, `MATCH_OVERRIDE`, `USER_BAN`, `USER_UNBAN`, `PAYOUT_MARK_PAID`, `TOURNAMENT_STATUS`, `TRACKING_LINK_CREATE`), `entityType`, `entityId`, `createdAt` (время `Clock`); повторные `cancel` и `ban` новых записей не дают; загрузка логотипа записи не даёт (исключение контракта); действие симулятора записано с `actorId` админа и `meta.via = "simulator"`; в `meta` нет `email`/`walletAddress`/`lastIp`/`deviceHash`; игрок получает 403 на `/api/admin/audit`.
 
 ### BE-19. Доступ к симулятору
-- [ ] **Шаги:** на preview вызвать `/api/staging/simulator/*` админом, игроком и анонимом; в Vitest поднять обработчики с `APP_ENV=production` и без `APP_ENV`.
-- [ ] **Приёмка:** админ — 200, игрок — 403, аноним — 401; при `production`/без `APP_ENV` любой путь симулятора — 404 даже для админа.
+- [ ] **Шаги:** на preview вызвать `/api/staging/simulator/*` админом, игроком и анонимом; в Vitest поднять обработчики с `APP_ENV=production` и `APP_ENV=development`.
+- [ ] **Приёмка:** админ — 200, игрок — 403, аноним — 401; при `production`/`development` любой путь симулятора — 404 даже для админа.
+- [ ] **Конфиг (fail-fast):** без `APP_ENV` или с невалидным значением (напр. `qa`, `Staging`) `loadConfig` бросает ошибку с упоминанием `APP_ENV` (unit-тест `packages/shared/src/config.test.ts`, оба случая) — процесс web/worker не стартует. HTTP-проверки для этого случая нет.
 
 ### BE-20. KPI Dashboard
 - [ ] **Шаги:** вызвать `seed` (ставит `Clock` на `2027-03-10T12:00:00Z`), сразу открыть `GET /api/admin/dashboard`.
