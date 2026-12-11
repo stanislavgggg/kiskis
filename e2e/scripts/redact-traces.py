@@ -31,3 +31,22 @@ for root in sys.argv[1:]:
     for p in pathlib.Path(root).rglob('error-context.md'):
         p.write_bytes(clean(p.read_bytes()))
 print(f'redacted {n} zip archives')
+
+# Финальная проверка: любые следы сессионных токенов в загружаемых файлах → ненулевой exit.
+LEAK = re.compile(r'authjs\.session-token=(?!\[REDACTED\])|eyJ[A-Za-z0-9_-]{10,}\.')
+leaks = []
+for root in sys.argv[1:]:
+    for p in pathlib.Path(root).rglob('*'):
+        if not p.is_file():
+            continue
+        if p.suffix == '.zip':
+            with zipfile.ZipFile(p) as z:
+                for name in z.namelist():
+                    if LEAK.search(z.read(name).decode('utf-8', 'ignore')):
+                        leaks.append(f'{p}:{name}')
+        elif p.suffix in ('.md', '.xml', '.html', '.json') and LEAK.search(p.read_text('utf-8', 'ignore')):
+            leaks.append(str(p))
+if leaks:
+    print('LEAK: session token left in', *leaks, sep='\n  ')
+    sys.exit(1)
+print('leak scan clean')

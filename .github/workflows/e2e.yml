@@ -34,6 +34,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.deployment.sha || github.sha }}
+      - name: Guard — allowlist стенда (staging / Railway PR preview)
+        run: node e2e/scripts/guard-base-url.mjs
       - uses: pnpm/action-setup@v4
         with:
           version: 12.29.0
@@ -50,10 +52,6 @@ jobs:
             sleep 10
           done
           echo "preview $E2E_BASE_URL did not become healthy"; exit 1
-      - name: Guard — не production
-        run: |
-          case "$E2E_BASE_URL" in
-            *web-production-*) echo "::error::production is not a target"; exit 1;; esac
       - name: Mint admin session cookie
         working-directory: apps/web
         run: |
@@ -81,15 +79,18 @@ jobs:
       - name: Annotate blocked-by-env (только реально пропущенные тесты)
         if: always()
         run: node e2e/scripts/annotate-skipped.mjs e2e/test-results/junit.xml
-      - name: Redact session cookies from traces/report
+      - name: Redact session cookies from traces
+        id: redact
         if: always()
-        run: python3 e2e/scripts/redact-traces.py e2e/test-results e2e/playwright-report
-      - name: Upload report, traces and screenshots
-        if: always()
+        run: python3 e2e/scripts/redact-traces.py e2e/test-results
+      - name: Upload screenshots and redacted traces
+        # Только после успешной редакции и без HTML-отчёта/junit.
+        if: always() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-${{ github.event.deployment.environment || 'manual' }}
           path: |
-            e2e/playwright-report
-            e2e/test-results
+            e2e/test-results/**/*.png
+            e2e/test-results/**/trace.zip
+            e2e/test-results/**/error-context.md
           retention-days: 3
