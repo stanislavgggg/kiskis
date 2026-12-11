@@ -1,6 +1,6 @@
-// prisma/schema.prisma — стартовая схема ядра MVP (Day 0), по чертежу проекта.
-// Набросок для Architect / Spec-Keeper: финализируется на Gate 0.
-// Поля, помеченные "Day 0", — предложения, которых нет в чертеже (см. docs/SPEC.md §8).
+// prisma/schema.prisma — схема ядра MVP LastPick (Gate 0).
+// Владелец: Architect / Spec-Keeper. Решения Owner — docs/SPEC.md §7.
+// Поля, помеченные "Day 0", — дополнения к чертежу, подтверждённые Owner (docs/SPEC.md §8).
 
 generator client {
   provider = "prisma-client-js"
@@ -16,6 +16,12 @@ enum MatchStatus {
   LIVE
   FINISHED
   CANCELLED
+}
+
+// SPEC §7 п.3: футбол + баскетбол (API-Sports). DRAW допустим только для FOOTBALL.
+enum Sport {
+  FOOTBALL
+  BASKETBALL
 }
 
 enum MatchSource {
@@ -83,7 +89,7 @@ model Tournament {
   id        String           @id @default(cuid())
   slug      String           @unique // авто из name
   name      String
-  sport     String
+  sport     Sport // все матчи турнира — этого же вида спорта
   prizePool Decimal          @db.Decimal(18, 2)
   startAt   DateTime
   endAt     DateTime
@@ -102,7 +108,7 @@ model Round {
   index              Int
   lockAt             DateTime // жёсткий дедлайн приёма прогнозов
   status             RoundStatus @default(PENDING)
-  needsAdminDecision Boolean     @default(false) // Day 0: отменены матчи, нужно решение админа
+  needsAdminDecision Boolean     @default(false) // Day 0: отменены все матчи, нужно решение админа
   postponedAt        DateTime? // Day 0: раунд перенесён админом
 
   tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
@@ -115,9 +121,9 @@ model Match {
   id           String      @id @default(cuid())
   roundId      String? // null: матч создан/импортирован, но ещё не включён в раунд (PUT /api/admin/rounds/:roundId/matches)
   source       MatchSource // API (импорт) или MANUAL (форма в админке)
-  provider     String?
+  provider     String? // "api-sports:football" | "api-sports:basketball" | "fake" (staging/preview)
   externalId   String?
-  sport        String // поле Sport ручной формы (SPEC §4); набор значений — после решения SPEC §7 п.3
+  sport        Sport // поле Sport ручной формы (SPEC §4)
   league       String
   home         String
   away         String
@@ -125,7 +131,9 @@ model Match {
   awayLogoUrl  String?
   startsAt     DateTime
   status       MatchStatus @default(SCHEDULED)
-  winner       Pick?
+  winner       Pick? // BASKETBALL: только HOME / AWAY
+  homeScore    Int? // счёт для тайбрейка skillScore (SPEC §2.4)
+  awayScore    Int?
   overriddenBy String? // User.id админа, который руками выставил результат или отмену
   overriddenAt DateTime? // Day 0: когда сделан override
 
@@ -216,6 +224,7 @@ enum AdminAction {
   MATCH_UPDATE
   MATCH_CANCEL
   MATCH_OVERRIDE
+  ROUND_CREATE
   ROUND_UPDATE
   ROUND_POSTPONE
   ROUND_MATCHES_SET
@@ -237,7 +246,7 @@ model AdminAuditLog {
   action     AdminAction
   entityType String // "Match" | "Round" | "Tournament" | "User" | "Payout" | "TrackingLink" (Zod enum в packages/shared)
   entityId   String
-  meta       Json? // до/после изменённых полей; форма задаётся Zod-схемой на каждый action в packages/shared (не конфиг)
+  meta       Json? // до/после изменённых полей; Zod-схема на каждый action в packages/shared (не конфиг); без email/walletAddress/lastIp/deviceHash
   createdAt  DateTime    @default(now())
 
   actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
