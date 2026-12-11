@@ -28,6 +28,10 @@ describe('safeCallbackPath', () => {
     ['//evil.example', '/tournaments'],
     ['https://evil.example', '/tournaments'],
     ['/a\tb', '/tournaments'],
+    ['/.//evil.example', '/tournaments'],
+    ['/..//evil.example', '/tournaments'],
+    ['/a/..//evil.example', '/tournaments'],
+    ['/a/./b', '/a/b'],
     [undefined, '/tournaments'],
     ['/tournaments/x?y=1#z', '/tournaments/x?y=1#z'],
   ])('%s → %s', (input, out) => {

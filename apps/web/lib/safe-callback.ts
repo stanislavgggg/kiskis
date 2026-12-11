@@ -1,4 +1,7 @@
-/** callbackUrl только как путь того же origin: без `\`, управляющих символов и `//`-схем. */
+/**
+ * callbackUrl только как путь того же origin. Проверяется и исходная строка, и результат
+ * нормализации `new URL` (`/.//evil` → `//evil`): итог не должен начинаться с `//` и содержать `\`.
+ */
 export function safeCallbackPath(v: string | null | undefined, fallback = '/tournaments'): string {
   if (!v || !v.startsWith('/') || v.startsWith('//')) return fallback;
   // eslint-disable-next-line no-control-regex
@@ -7,7 +10,11 @@ export function safeCallbackPath(v: string | null | undefined, fallback = '/tour
     const base = 'http://localhost';
     const u = new URL(v, base);
     if (u.origin !== base) return fallback;
-    return u.pathname + u.search + u.hash;
+    const out = u.pathname + u.search + u.hash;
+    if (!out.startsWith('/') || out.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(out)) {
+      return fallback;
+    }
+    return out;
   } catch {
     return fallback;
   }

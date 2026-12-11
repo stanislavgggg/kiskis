@@ -295,7 +295,11 @@
     "LOCK_AFTER_KICKOFF": "The pick deadline can't be later than the first kick-off.",
     "LOCK_IN_PAST": "The new deadline must be in the future.",
     "PICK_NOT_ALLOWED": "A draw isn't available for basketball. Pick a winner.",
-    "SPORT_MISMATCH": "This match is a different sport than the tournament."
+    "SPORT_MISMATCH": "This match is a different sport than the tournament.",
+    "MATCH_IN_OTHER_ROUND": "This match is already part of another round.",
+    "ROUND_INDEX_TAKEN": "A round with this number already exists in the tournament.",
+    "PROVIDER_ERROR": "The sports data service isn't responding right now. Please try again in a moment.",
+    "INTERNAL_ERROR": "Something went wrong on our side. Please try again."
   },
   "tournament": {
     "back": "All tournaments",
