@@ -23,6 +23,15 @@ describe('errors', () => {
       error: { code: 'ROUND_LOCKED', message: 'closed' },
     });
   });
+  it.each([
+    ['MATCH_IN_OTHER_ROUND', 409],
+    ['ROUND_INDEX_TAKEN', 409],
+    ['PROVIDER_ERROR', 502],
+    ['INTERNAL_ERROR', 500],
+  ] as const)('%s → %i', (code, status) => {
+    expect(ERROR_HTTP_STATUS[code]).toBe(status);
+    expect(errorResponse(code).status).toBe(status);
+  });
   it('ApiError carries status', () => expect(new ApiError('USER_BANNED').status).toBe(403));
 });
 

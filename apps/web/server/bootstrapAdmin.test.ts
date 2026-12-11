@@ -29,6 +29,41 @@ describe.skipIf(!hasDb)('bootstrapAdmin', () => {
     expect((await db.user.findUniqueOrThrow({ where: { id: u.id } })).role).toBe('ADMIN');
   });
 
+  it('гонка двух релизов: параллельный вызов не падает, остаётся один админ', async () => {
+    const rs = await Promise.all([
+      bootstrapAdmin(db, 'race@example.test'),
+      bootstrapAdmin(db, 'race@example.test'),
+      bootstrapAdmin(db, 'race@example.test'),
+    ]);
+    expect(rs.some((r) => r.status === 'created')).toBe(true);
+    const users = await db.user.findMany({ where: { email: 'race@example.test' } });
+    expect(users).toHaveLength(1);
+    expect(users[0]!.role).toBe('ADMIN');
+  });
+
+  it('P2002 при create (проигранная гонка) → читает победителя, без ошибки', async () => {
+    const winner = await mkUser({ email: 'w@example.test', role: 'ADMIN' });
+    let first = true;
+    const racing = new Proxy(db, {
+      get(t, k, r) {
+        if (k !== 'user') return Reflect.get(t, k, r);
+        return new Proxy(t.user, {
+          get(ut, uk, ur) {
+            if (uk === 'findUnique' && first) {
+              first = false;
+              return async () => null; // «ещё нет» — затем create упадёт на P2002
+            }
+            return Reflect.get(ut, uk, ur);
+          },
+        });
+      },
+    });
+    expect(await bootstrapAdmin(racing, 'w@example.test')).toMatchObject({
+      status: 'unchanged',
+      userId: winner.id,
+    });
+  });
+
   it('невалидный email — ошибка', async () => {
     await expect(bootstrapAdmin(db, 'not-an-email')).rejects.toThrow(/valid email/);
   });

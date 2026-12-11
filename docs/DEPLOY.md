@@ -23,7 +23,7 @@
 
 | Переменная | web | worker | Значение |
 |---|:-:|:-:|---|
-| `APP_ENV` | ✔ | ✔ | `staging` (staging-окружение) / `preview` (PR-окружения). Любое другое значение отключает симулятор и fake-провайдер (fail-closed). **Никогда** не ставить `staging`/`preview` в production |
+| `APP_ENV` | ✔ | ✔ | **Обязателен.** `staging` / `preview` / `production` / `development`. Без значения приложение не стартует (fail-fast `loadConfig`). `staging` (staging-окружение) и `preview` (PR-окружения) включают симулятор и fake-провайдер; остальные значения — выключают (fail-closed). **Никогда** не ставить `staging`/`preview` в production |
 | `DATABASE_URL` | ✔ | ✔ | `${{Postgres.DATABASE_URL}}` |
 | `REDIS_URL` | ✔ | ✔ | `${{Redis.REDIS_URL}}` |
 | `AUTH_SECRET` | ✔ | — | случайная строка ≥ 16 символов (`openssl rand -base64 32`), уникальная для каждого окружения |
@@ -32,7 +32,7 @@
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | ✔ | — | OAuth Google (опционально) |
 | `AUTH_TELEGRAM_BOT_TOKEN` | ✔ | — | токен бота для Telegram Login (опционально) |
 | `API_SPORTS_KEY` | ✔ | ✔ | **только production**. На staging/preview не нужен: работает `FakeSportsProvider`, реальный API-Sports не вызывается |
-| `UPLOADS_DIR` | ✔ | — | путь тома для логотипов (по умолчанию `./.uploads`); для постоянного хранения подключите Railway Volume |
+| `UPLOADS_DIR` | ✔ | — | путь тома для логотипов (по умолчанию `./.uploads`); для постоянного хранения подключите Railway Volume. Контейнер работает от пользователя `node` (uid 1000): если том смонтирован с владельцем root, задайте `RAILWAY_RUN_UID=0` или смените владельца тома |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_BASE_URL`, `S3_FORCE_PATH_STYLE` | ✔ | — | вместо тома — S3-совместимое хранилище (опционально; при `S3_BUCKET` остальные ключи обязательны) |
 
 Что должен предоставить Owner (в репозитории их нет и не будет): доступ/токен Railway для привязки проекта, `AUTH_SECRET`, `EMAIL_SERVER`/`EMAIL_FROM`, OAuth-ключи Google, токен Telegram-бота, `API_SPORTS_KEY` (только для production), `BOOTSTRAP_ADMIN_EMAIL`.
@@ -65,6 +65,8 @@ POST /api/staging/simulator/rounds/:roundId/settle
 PUT  /api/staging/simulator/provider/fixtures/:externalId + POST .../provider/sync
 POST /api/staging/simulator/login-as {"userId":…} → cookie сессии не-админа (для E2E)
 ```
+
+> `login-as` **перезаписывает** cookie сессии текущего админа. Чтобы вернуться в админку, нужно войти заново (magic link / Google).
 
 Как получить сессию админа для QA: email magic link на `BOOTSTRAP_ADMIN_EMAIL` (нужен `EMAIL_SERVER`) или Google-вход этим же email.
 

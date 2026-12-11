@@ -330,7 +330,17 @@ describe.skipIf(!hasDb)('admin: rounds', () => {
   const setMatches = (roundId: string, matchIds: string[]) =>
     call(roundMatches.PUT, { method: 'PUT', user: admin, params: { roundId }, body: { matchIds } });
 
-  it('POST/GET rounds: создаёт слот, аудит ROUND_CREATE, дубль index → 400, FINISHED → 409', async () => {
+  it('POST rounds: параллельное создание одного index → 201 + 409 ROUND_INDEX_TAKEN, не 500 (BE-16)', async () => {
+    const t = await mkTournament({ status: 'DRAFT' });
+    const body = { index: 1, lockAt: at(2 * H).toISOString() };
+    const res = await Promise.all([createRound(t.id, body), createRound(t.id, body)]);
+    expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+    const lost = res.find((r) => r.status === 409)!;
+    await expectError(lost, 409, 'ROUND_INDEX_TAKEN');
+    expect(await db.round.count({ where: { tournamentId: t.id } })).toBe(1);
+  });
+
+  it('POST/GET rounds: создаёт слот, аудит ROUND_CREATE, дубль index → 409 ROUND_INDEX_TAKEN, FINISHED → 409', async () => {
     const t = await mkTournament({ status: 'DRAFT' });
     const res = await createRound(t.id, { index: 1, lockAt: at(2 * H).toISOString() });
     expect(res.status).toBe(201);
@@ -346,8 +356,8 @@ describe.skipIf(!hasDb)('admin: rounds', () => {
     });
     await expectError(
       await createRound(t.id, { index: 1, lockAt: at(3 * H).toISOString() }),
-      400,
-      'VALIDATION_ERROR',
+      409,
+      'ROUND_INDEX_TAKEN',
     );
     await createRound(t.id, { index: 2, lockAt: at(3 * H).toISOString() });
     const list = (await (
@@ -578,7 +588,7 @@ describe.skipIf(!hasDb)('admin: rounds', () => {
       const other = await mkRound(t.id, { index: 1 });
       const r = await mkRound(t.id, { index: 2 });
       const taken = await mkMatch({ roundId: other.id, startsAt: at(5 * H) });
-      await expectError(await setMatches(r.id, [taken.id]), 400, 'VALIDATION_ERROR');
+      await expectError(await setMatches(r.id, [taken.id]), 409, 'MATCH_IN_OTHER_ROUND');
       const free = await mkMatch({ startsAt: at(5 * H) });
       const locked = await mkRound(t.id, { index: 3, status: 'LOCKED' });
       await expectError(await setMatches(locked.id, [free.id]), 409, 'ROUND_NOT_EDITABLE');

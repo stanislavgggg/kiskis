@@ -316,6 +316,44 @@ describe.skipIf(!hasDb)('admin: payouts', () => {
     expect(await auditRows({ action: 'PAYOUT_MARK_PAID' })).toHaveLength(1);
   });
 
+  it('mark-paid: бан между проверками и апдейтом (count = 0) → PAYOUT_USER_BANNED, статус PENDING (BE-11)', async () => {
+    const { u, p } = await mkPayout();
+    const { markPayoutPaid } = await import('@/server/services/admin/payouts');
+    // Прокси над db: после первых проверок бан применяется перед условным апдейтом.
+    let banned = false;
+    const proxied = new Proxy(db, {
+      get(target, prop, recv) {
+        if (prop !== '$transaction') return Reflect.get(target, prop, recv);
+        return (fn: (tx: unknown) => Promise<unknown>) =>
+          target.$transaction(async (tx) =>
+            fn(
+              new Proxy(tx, {
+                get(t2, p2, r2) {
+                  if (p2 !== 'payout') return Reflect.get(t2, p2, r2);
+                  return new Proxy(t2.payout, {
+                    get(t3, p3, r3) {
+                      if (p3 !== 'updateMany') return Reflect.get(t3, p3, r3);
+                      return async (args: never) => {
+                        if (!banned) {
+                          banned = true;
+                          await t2.user.update({ where: { id: u.id }, data: { isBanned: true } });
+                        }
+                        return t3.updateMany(args);
+                      };
+                    },
+                  });
+                },
+              }),
+            ),
+          );
+      },
+    });
+    await expect(
+      markPayoutPaid({ db: proxied, clock } as never, admin, p.id),
+    ).rejects.toMatchObject({ code: 'PAYOUT_USER_BANNED' });
+    expect((await db.payout.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('PENDING');
+  });
+
   it('забаненный пользователь → 409 PAYOUT_USER_BANNED, статус не меняется; PAID у забаненного → ALREADY_PAID', async () => {
     const { p } = await mkPayout({ banned: true });
     await expectError(await pay(p.id), 409, 'PAYOUT_USER_BANNED');

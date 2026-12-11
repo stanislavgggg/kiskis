@@ -56,7 +56,7 @@ export async function createRound(
         where: { tournamentId_index: { tournamentId, index: body.index } },
         select: { id: true },
       });
-      if (dup) throw new ApiError('VALIDATION_ERROR', `Round index ${body.index} already exists`);
+      if (dup) throw new ApiError('ROUND_INDEX_TAKEN', `Round index ${body.index} already exists`);
       const r = await tx.round.create({
         data: { tournamentId, index: body.index, lockAt: new Date(body.lockAt) },
       });
@@ -70,7 +70,7 @@ export async function createRound(
       return roundDto(r, []);
     });
   } catch (e) {
-    if (isUniqueViolation(e)) throw new ApiError('VALIDATION_ERROR', 'Round index already exists');
+    if (isUniqueViolation(e)) throw new ApiError('ROUND_INDEX_TAKEN', 'Round index already exists');
     throw e;
   }
 }
@@ -167,7 +167,10 @@ export async function setRoundMatches(
     const current = new Set(r.matches.map((m) => m.id));
     for (const m of matches) {
       if (m.roundId && m.roundId !== roundId)
-        throw new ApiError('VALIDATION_ERROR', `Match ${m.id} already belongs to another round`);
+        throw new ApiError(
+          'MATCH_IN_OTHER_ROUND',
+          `Match ${m.id} already belongs to another round`,
+        );
       if (m.sport !== r.tournament.sport)
         throw new ApiError('SPORT_MISMATCH', 'Match sport differs from tournament sport');
       if (m.startsAt < r.lockAt)
