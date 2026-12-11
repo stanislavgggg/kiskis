@@ -41,7 +41,11 @@ describe('apiFetch', () => {
     const now = '2026-12-11T12:00:00.000Z';
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(new Response('{"a":1}', { status: 200, headers: { 'x-server-now': now } })),
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response('{"a":1}', { status: 200, headers: { 'x-server-now': now } }),
+        ),
     );
     const ok = await apiFetch('/x', z.object({ a: z.number() }));
     expect(ok.data.a).toBe(1);
