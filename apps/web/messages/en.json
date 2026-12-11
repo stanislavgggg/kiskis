@@ -1,6 +1,144 @@
 {
-  "Home": {
-    "title": "LastPick",
-    "tagline": "Pick the winner. Stay in the game."
+  "common": {
+    "appName": "LastPick",
+    "tagline": "Pick the winner. Stay in the game.",
+    "loading": "Loading…",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saved": "Saved",
+    "close": "Close",
+    "back": "Back",
+    "confirm": "Confirm",
+    "freeToPlay": "Free to play. No purchases. Prizes are provided by LastPick.",
+    "offline": "You're offline. Picks can't be saved until you're back.",
+    "emailPlaceholder": "you@example.com"
+  },
+  "nav": {
+    "tournaments": "Tournaments",
+    "leaderboard": "Leaderboard",
+    "rules": "Rules",
+    "profile": "Profile",
+    "admin": "Admin",
+    "menu": "Menu"
+  },
+  "status": {
+    "alive": "Still in",
+    "eliminated": "Out",
+    "winner": "Winner"
+  },
+  "legal": {
+    "freeToPlayNotice": "Free to play. No purchases. Prizes are provided by LastPick."
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again.",
+    "network": "We can't reach the server. Check your connection and try again."
+  },
+  "predict": {
+    "pickLabel": "Your pick",
+    "home": "Home",
+    "draw": "Draw",
+    "away": "Away",
+    "deadlinePassed": "Picks closed"
+  },
+  "tournaments": {
+    "title": "Tournaments",
+    "emptyTitle": "No tournaments yet",
+    "emptyBody": "New tournaments will show up here. Check back soon."
+  },
+  "leaderboard": {
+    "title": "Leaderboard",
+    "emptyTitle": "No players ranked yet",
+    "emptyBody": "Rankings appear once the first round is settled."
+  },
+  "rules": {
+    "title": "Rules",
+    "emptyTitle": "Rules are coming soon",
+    "emptyBody": "The full rules will be published here."
+  },
+  "profile": {
+    "title": "Profile",
+    "emptyTitle": "Your profile is empty",
+    "emptyBody": "Sign in to see your tournaments and prize status."
+  },
+  "admin": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "tournaments": "Tournaments",
+      "matches": "Matches",
+      "users": "Users",
+      "payouts": "Payouts",
+      "trackingLinks": "Tracking links",
+      "auditLog": "Audit log"
+    },
+    "dashboard": {
+      "title": "Dashboard",
+      "totalUsers": "Total users",
+      "activeTournaments": "Active tournaments",
+      "todaysFixtures": "Today's fixtures",
+      "pendingResults": "Pending results",
+      "emptyHint": "Numbers will appear once data is connected."
+    },
+    "tournaments": {
+      "title": "Tournaments & rounds",
+      "emptyTitle": "No tournaments yet",
+      "emptyBody": "Create the first tournament to get started."
+    },
+    "matches": {
+      "title": "Matches",
+      "emptyTitle": "No matches yet",
+      "emptyBody": "Import fixtures or add a match manually."
+    },
+    "users": {
+      "title": "Users",
+      "emptyTitle": "No users yet",
+      "emptyBody": "Players will be listed here after they sign up."
+    },
+    "payouts": {
+      "title": "Payouts",
+      "emptyTitle": "No payouts in the queue",
+      "emptyBody": "Winners awaiting a prize will appear here."
+    },
+    "tracking": {
+      "title": "Tracking links",
+      "emptyTitle": "No tracking links yet",
+      "emptyBody": "Create a link to measure a campaign."
+    },
+    "audit": {
+      "title": "Audit log",
+      "emptyTitle": "No actions logged yet",
+      "emptyBody": "Admin actions will be recorded here."
+    }
+  },
+  "dev": {
+    "title": "UI kit",
+    "buttons": "Buttons",
+    "badges": "Status badges",
+    "inputs": "Inputs",
+    "picks": "Pick selector",
+    "picksNoDraw": "Pick selector (no draw)",
+    "countdown": "Countdown",
+    "states": "Empty & error states",
+    "kpi": "KPI cards",
+    "table": "Table",
+    "tabs": "Tabs",
+    "skeleton": "Skeleton",
+    "dialog": "Dialog & toast",
+    "openDialog": "Open dialog",
+    "showToast": "Show toast",
+    "dialogTitle": "Confirm your pick?",
+    "dialogBody": "You can change it until picks close.",
+    "toastText": "Your pick is in. Good luck.",
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "outline": "Outline",
+    "ghost": "Ghost",
+    "destructive": "Destructive",
+    "disabled": "Disabled",
+    "colPlayer": "Player",
+    "colStatus": "Status",
+    "samplePlayer": "Sample player",
+    "tabOne": "Upcoming",
+    "tabTwo": "Finished"
   }
 }

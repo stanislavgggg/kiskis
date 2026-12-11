@@ -2,17 +2,65 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: 0 0% 7%;
-  --foreground: 0 0% 96%;
-  --primary: 84 81% 55%;
-  --primary-foreground: 0 0% 7%;
-  --muted: 0 0% 14%;
-  --muted-foreground: 0 0% 64%;
-  --border: 0 0% 20%;
-  --radius: 0.5rem;
-}
-
-body {
-  @apply bg-background text-foreground;
+/* Тёмная тема — по умолчанию; .light — опциональная светлая. Значения: docs/design/tokens.json */
+@layer base {
+  :root {
+    --background: 210 17% 7%;
+    --foreground: 216 24% 96%;
+    --card: 216 14% 10%;
+    --card-foreground: 216 24% 96%;
+    --popover: 216 14% 10%;
+    --popover-foreground: 216 24% 96%;
+    --primary: 76 87% 59%;
+    --primary-foreground: 210 17% 7%;
+    --secondary: 214 14% 14%;
+    --secondary-foreground: 216 24% 96%;
+    --muted: 214 14% 14%;
+    --muted-foreground: 215 11% 65%;
+    --accent: 214 14% 17%;
+    --accent-foreground: 216 24% 96%;
+    --destructive: 0 90% 71%;
+    --destructive-foreground: 210 17% 7%;
+    --success: 158 64% 52%;
+    --warning: 43 96% 56%;
+    --info: 213 94% 68%;
+    --border: 215 14% 20%;
+    --input: 215 10% 45%;
+    --ring: 76 87% 59%;
+    --radius: 0.75rem;
+  }
+  .light {
+    --background: 0 0% 100%;
+    --foreground: 210 17% 7%;
+    --card: 216 24% 98%;
+    --card-foreground: 210 17% 7%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 210 17% 7%;
+    --secondary: 216 20% 94%;
+    --secondary-foreground: 210 17% 7%;
+    --muted: 216 20% 94%;
+    --muted-foreground: 215 11% 38%;
+    --accent: 216 20% 90%;
+    --accent-foreground: 210 17% 7%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 160 84% 30%;
+    --warning: 32 95% 38%;
+    --info: 217 91% 45%;
+    --border: 214 14% 85%;
+    --input: 215 10% 50%;
+    --ring: 76 60% 35%;
+  }
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-pulse-lock,
+    .animate-pulse {
+      animation: none;
+    }
+  }
 }
