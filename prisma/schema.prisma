@@ -1,6 +1,7 @@
 // prisma/schema.prisma — схема ядра MVP LastPick (Gate 0).
 // Владелец: Architect / Spec-Keeper. Решения Owner — docs/SPEC.md §7.
 // Поля, помеченные "Day 0", — дополнения к чертежу, подтверждённые Owner (docs/SPEC.md §8).
+// GGG-8: решения CTO по SPEC §9 (docs/SPEC.md §9) + таблицы Auth.js v5 (@auth/prisma-adapter).
 
 generator client {
   provider = "prisma-client-js"
@@ -41,6 +42,13 @@ enum EntryStatus {
   WINNER
 }
 
+// GGG-8 (SPEC §9 п.4, п.7): почему участие выбыло. ROUND — расчёт раунда (неверный/пропущенный прогноз),
+// BAN — бан пользователя. Пересчёт SETTLED-раунда «воскрешает» только ROUND; BAN не восстанавливается.
+enum EliminationReason {
+  ROUND
+  BAN
+}
+
 enum PayoutStatus {
   PENDING
   PAID
@@ -67,6 +75,11 @@ enum UserRole {
 model User {
   id             String    @id @default(cuid())
   email          String?   @unique // nullable: Telegram Login не отдаёт email (GGG-4)
+  emailVerified  DateTime? // Auth.js adapter: время подтверждения email (magic link)
+  name           String? // Auth.js adapter: имя из профиля Google. Публично НЕ отдаётся
+  image          String? // Auth.js adapter: аватар из профиля Google. Публично НЕ отдаётся
+  displayName    String? // GGG-8 (SPEC §9 п.10): ник, 3–24 символа [A-Za-z0-9_] (Zod); null → "Player-<первые 6 символов id>"
+  displayNameKey String?   @unique // lower(displayName): уникальность ника без учёта регистра; пишется вместе с displayName
   walletAddress  String? // крипто-кошелёк для выплаты
   lastIp         String?
   deviceHash     String? // минимальный анти-мультиакк без подсистемы Signals
@@ -76,7 +89,9 @@ model User {
   role           UserRole  @default(PLAYER) // Day 0: доступ к админке
   createdAt      DateTime  @default(now())
 
-  trackingLink TrackingLink? @relation(fields: [trackingLinkId], references: [id], onDelete: SetNull)
+  trackingLink TrackingLink?   @relation(fields: [trackingLinkId], references: [id], onDelete: SetNull)
+  accounts     Account[]
+  sessions     Session[]
   entries      Entry[]
   payouts      Payout[]
   adminActions AdminAuditLog[]
@@ -95,6 +110,8 @@ model Tournament {
   endAt     DateTime
   status    TournamentStatus @default(DRAFT)
   createdAt DateTime         @default(now())
+
+  prizePerWinner Decimal? @db.Decimal(18, 2) // GGG-8 (SPEC §9 п.2): floor(prizePool / число WINNER), фиксируется при FINISHED; не пересчитывается после бана
 
   rounds  Round[]
   entries Entry[]
@@ -118,24 +135,25 @@ model Round {
 }
 
 model Match {
-  id           String      @id @default(cuid())
-  roundId      String? // null: матч создан/импортирован, но ещё не включён в раунд (PUT /api/admin/rounds/:roundId/matches)
-  source       MatchSource // API (импорт) или MANUAL (форма в админке)
-  provider     String? // "api-sports:football" | "api-sports:basketball" | "fake" (staging/preview)
-  externalId   String?
-  sport        Sport // поле Sport ручной формы (SPEC §4)
-  league       String
-  home         String
-  away         String
-  homeLogoUrl  String?
-  awayLogoUrl  String?
-  startsAt     DateTime
-  status       MatchStatus @default(SCHEDULED)
-  winner       Pick? // BASKETBALL: только HOME / AWAY
-  homeScore    Int? // счёт для тайбрейка skillScore (SPEC §2.4)
-  awayScore    Int?
-  overriddenBy String? // User.id админа, который руками выставил результат или отмену
-  overriddenAt DateTime? // Day 0: когда сделан override
+  id               String      @id @default(cuid())
+  roundId          String? // null: матч создан/импортирован, но ещё не включён в раунд (PUT /api/admin/rounds/:roundId/matches)
+  source           MatchSource // API (импорт) или MANUAL (форма в админке)
+  provider         String? // "api-sports:football" | "api-sports:basketball" | "fake" (staging/preview)
+  externalId       String?
+  sport            Sport // поле Sport ручной формы (SPEC §4)
+  league           String
+  home             String
+  away             String
+  homeLogoUrl      String?
+  awayLogoUrl      String?
+  startsAt         DateTime
+  originalStartsAt DateTime? // GGG-8 (SPEC §9 п.8): startsAt до первого переноса провайдером (postponed/suspended); база порога 48 ч
+  status           MatchStatus @default(SCHEDULED)
+  winner           Pick? // BASKETBALL: только HOME / AWAY
+  homeScore        Int? // счёт для тайбрейка skillScore (SPEC §2.4)
+  awayScore        Int?
+  overriddenBy     String? // User.id админа, который руками выставил результат или отмену
+  overriddenAt     DateTime? // Day 0: когда сделан override
 
   round       Round?       @relation(fields: [roundId], references: [id], onDelete: SetNull)
   predictions Prediction[]
@@ -145,12 +163,13 @@ model Match {
 }
 
 model Entry {
-  id                String      @id @default(cuid())
+  id                String             @id @default(cuid())
   userId            String
   tournamentId      String
-  status            EntryStatus @default(ALIVE)
-  eliminatedInRound Int?
-  createdAt         DateTime    @default(now())
+  status            EntryStatus        @default(ALIVE)
+  eliminatedInRound Int? // Round.index; при бане — индекс текущего незакрытого раунда (или null, если его нет)
+  eliminationReason EliminationReason? // GGG-8: заполнено только при status = ELIMINATED
+  createdAt         DateTime           @default(now())
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   tournament  Tournament   @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
@@ -178,8 +197,8 @@ model Payout {
   id            String       @id @default(cuid())
   userId        String
   tournamentId  String
-  walletAddress String
-  amount        Decimal      @db.Decimal(18, 2)
+  walletAddress String // снимок кошелька на момент создания выплаты
+  amount        Decimal      @db.Decimal(18, 2) // GGG-8 (SPEC §9 п.2): floor(prizePool / число WINNER, 2 знака); актив — из конфига packages/shared, не из БД
   status        PayoutStatus @default(PENDING)
   createdAt     DateTime     @default(now())
   paidAt        DateTime?
@@ -253,4 +272,46 @@ model AdminAuditLog {
 
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
+}
+
+// GGG-8: таблицы Auth.js v5 по схеме @auth/prisma-adapter (docs/API_CONTRACT.md §1).
+// Стратегия сессии — JWT (обязательна для Credentials-провайдера Telegram), поэтому Session остаётся
+// для совместимости с адаптером и в MVP не наполняется. role/isBanned всё равно читаются из БД на каждом запросе.
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String // "email" | "oauth" (Google) | "credentials" (Telegram)
+  provider          String // "nodemailer" | "google" | "telegram"
+  providerAccountId String // для Telegram — Telegram user id
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String // email
+  token      String   @unique // хранится хешированным (Auth.js)
+  expires    DateTime
+
+  @@unique([identifier, token])
 }
