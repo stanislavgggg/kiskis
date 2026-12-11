@@ -60,7 +60,7 @@ enum UserRole {
 
 model User {
   id             String    @id @default(cuid())
-  email          String    @unique
+  email          String?   @unique // nullable: Telegram Login не отдаёт email (GGG-4)
   walletAddress  String? // крипто-кошелёк для выплаты
   lastIp         String?
   deviceHash     String? // минимальный анти-мультиакк без подсистемы Signals
@@ -73,6 +73,7 @@ model User {
   trackingLink TrackingLink? @relation(fields: [trackingLinkId], references: [id], onDelete: SetNull)
   entries      Entry[]
   payouts      Payout[]
+  adminActions AdminAuditLog[]
 
   @@index([lastIp])
   @@index([deviceHash])
@@ -112,10 +113,11 @@ model Round {
 
 model Match {
   id           String      @id @default(cuid())
-  roundId      String
+  roundId      String? // null: матч создан/импортирован, но ещё не включён в раунд (PUT /api/admin/rounds/:roundId/matches)
   source       MatchSource // API (импорт) или MANUAL (форма в админке)
   provider     String?
   externalId   String?
+  sport        String // поле Sport ручной формы (SPEC §4); набор значений — после решения SPEC §7 п.3
   league       String
   home         String
   away         String
@@ -124,10 +126,10 @@ model Match {
   startsAt     DateTime
   status       MatchStatus @default(SCHEDULED)
   winner       Pick?
-  overriddenBy String? // кто руками выставил результат или отмену
+  overriddenBy String? // User.id админа, который руками выставил результат или отмену
   overriddenAt DateTime? // Day 0: когда сделан override
 
-  round       Round        @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  round       Round?       @relation(fields: [roundId], references: [id], onDelete: SetNull)
   predictions Prediction[]
 
   @@unique([provider, externalId]) // импортированный матч не дублируется
@@ -203,4 +205,43 @@ model TrackingClick {
   trackingLink TrackingLink @relation(fields: [trackingLinkId], references: [id], onDelete: Cascade)
 
   @@unique([trackingLinkId, visitorHash])
+}
+
+// GGG-4: журнал админ-действий — SPEC §4 «каждое админ-действие, меняющее результат, отслеживаемо (кто и когда)».
+// Покрывает действия, для которых в моделях нет полей «кто/когда»: создание матча, бан/разбан, отметка PAID и т.д.
+// Запись создаётся в той же транзакции, что и само действие. Журнал только дополняется (без UPDATE/DELETE).
+enum AdminAction {
+  MATCH_CREATE
+  MATCH_IMPORT
+  MATCH_UPDATE
+  MATCH_CANCEL
+  MATCH_OVERRIDE
+  ROUND_UPDATE
+  ROUND_POSTPONE
+  ROUND_MATCHES_SET
+  TOURNAMENT_CREATE
+  TOURNAMENT_UPDATE
+  TOURNAMENT_STATUS
+  TOURNAMENT_DELETE
+  USER_BAN
+  USER_UNBAN
+  PAYOUT_MARK_PAID
+  TRACKING_LINK_CREATE
+  TRACKING_LINK_UPDATE
+  TRACKING_LINK_DELETE
+}
+
+model AdminAuditLog {
+  id         String      @id @default(cuid())
+  actorId    String // User.id админа
+  action     AdminAction
+  entityType String // "Match" | "Round" | "Tournament" | "User" | "Payout" | "TrackingLink" (Zod enum в packages/shared)
+  entityId   String
+  meta       Json? // до/после изменённых полей; форма задаётся Zod-схемой на каждый action в packages/shared (не конфиг)
+  createdAt  DateTime    @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
 }
