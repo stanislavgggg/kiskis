@@ -50,6 +50,10 @@ jobs:
             sleep 10
           done
           echo "preview $E2E_BASE_URL did not become healthy"; exit 1
+      - name: Guard — не production
+        run: |
+          case "$E2E_BASE_URL" in
+            *web-production-*) echo "::error::production is not a target"; exit 1;; esac
       - name: Mint admin session cookie
         working-directory: apps/web
         run: |
@@ -77,6 +81,9 @@ jobs:
       - name: Annotate blocked-by-env (только реально пропущенные тесты)
         if: always()
         run: node e2e/scripts/annotate-skipped.mjs e2e/test-results/junit.xml
+      - name: Redact session cookies from traces/report
+        if: always()
+        run: python3 e2e/scripts/redact-traces.py e2e/test-results e2e/playwright-report
       - name: Upload report, traces and screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -85,4 +92,4 @@ jobs:
           path: |
             e2e/playwright-report
             e2e/test-results
-          retention-days: 14
+          retention-days: 3
