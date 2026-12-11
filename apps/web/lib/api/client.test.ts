@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { ERROR_CODES } from '@kiskis/shared';
 import messages from '../../messages/en.json';
-import { apiFetch, ApiClientError } from './client';
+import { apiFetch, ApiClientError, parseServerNow } from './client';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -60,5 +60,23 @@ describe('apiFetch', () => {
       code: 'UNKNOWN',
       status: 500,
     });
+  });
+});
+
+describe('parseServerNow', () => {
+  const iso = '2026-12-11T12:00:00.000Z';
+  const date = 'Wed, 11 Dec 2026 10:00:00 GMT';
+  it('X-Server-Now имеет приоритет над Date', () => {
+    const h = new Headers({ 'x-server-now': iso, date });
+    expect(parseServerNow(h)).toBe(Date.parse(iso));
+  });
+  it('нет X-Server-Now → fallback на Date', () => {
+    expect(parseServerNow(new Headers({ date }))).toBe(Date.parse(date));
+  });
+  it('невалидный X-Server-Now → fallback на Date', () => {
+    expect(parseServerNow(new Headers({ 'x-server-now': 'nope', date }))).toBe(Date.parse(date));
+  });
+  it('ничего нет → null', () => {
+    expect(parseServerNow(new Headers())).toBeNull();
   });
 });
