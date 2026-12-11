@@ -203,7 +203,7 @@ Backend реализует, Frontend интегрируется строго п�
 | PATCH / DELETE | `/api/admin/tracking-links/:id` | Изменить campaign / удалить (удаление — только без регистраций, иначе 409 `TRACKING_LINK_IN_USE`) | `TRACKING_LINK_UPDATE` / `TRACKING_LINK_DELETE` |
 
 ## 7. Staging Simulator (только для QA)
-Доступен **только** при `APP_ENV=staging` или `APP_ENV=preview` и только админу (не-админ — 403 `FORBIDDEN`); при любом другом `APP_ENV` (в т.ч. отсутствующем) все пути отвечают 404 — роуты не регистрируются/не отвечают ещё до проверки сессии.
+Доступен **только** при `APP_ENV=staging` или `APP_ENV=preview` и только админу (не-админ — 403 `FORBIDDEN`). При `APP_ENV=development` или `APP_ENV=production` все пути отвечают 404 — роуты не регистрируются/не отвечают ещё до проверки сессии. Отсутствующий или невалидный `APP_ENV` (не из `development|staging|preview|production`, в т.ч. опечатка) — ошибка конфигурации: `loadConfig` (Zod, `packages/shared/src/config.ts`) бросает ошибку при старте и сервис (web, worker) не стартует (fail-fast, тоже fail-closed: симулятор недоступен). HTTP-контракта для этого случая нет.
 
 | Метод | Путь | Описание |
 |---|---|---|
