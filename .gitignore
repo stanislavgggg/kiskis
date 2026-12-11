@@ -1,0 +1,61 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.*
+.yarn/
+
+# next.js
+.next/
+out/
+next-env.d.ts
+
+# production / build
+build/
+dist/
+coverage/
+
+# env & secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# prisma
+prisma/*.db
+prisma/*.db-journal
+src/generated/
+
+# playwright / vitest
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# caches
+.turbo/
+.cache/
+.eslintcache
+*.tsbuildinfo
+
+# uploads (local dev only; prod uses object storage)
+uploads/
+public/uploads/
+
+# editors / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+
+# vercel / railway local
+.vercel/
+.railway/

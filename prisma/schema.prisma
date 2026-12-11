@@ -1,0 +1,206 @@
+// prisma/schema.prisma — стартовая схема ядра MVP (Day 0), по чертежу проекта.
+// Набросок для Architect / Spec-Keeper: финализируется на Gate 0.
+// Поля, помеченные "Day 0", — предложения, которых нет в чертеже (см. docs/SPEC.md §8).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  FINISHED
+  CANCELLED
+}
+
+enum MatchSource {
+  API
+  MANUAL
+}
+
+enum Pick {
+  HOME // 1
+  DRAW // X
+  AWAY // 2
+}
+
+enum EntryStatus {
+  ALIVE
+  ELIMINATED
+  WINNER
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+}
+
+enum TournamentStatus {
+  DRAFT
+  OPEN
+  RUNNING
+  FINISHED
+}
+
+enum RoundStatus {
+  PENDING
+  LOCKED
+  SETTLED
+}
+
+enum UserRole {
+  PLAYER
+  ADMIN
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  walletAddress  String? // крипто-кошелёк для выплаты
+  lastIp         String?
+  deviceHash     String? // минимальный анти-мультиакк без подсистемы Signals
+  isBanned       Boolean   @default(false)
+  trackingLinkId String? // откуда пришёл (для воронки)
+  qualifiedAt    DateTime? // ставится на втором прогнозе
+  role           UserRole  @default(PLAYER) // Day 0: доступ к админке
+  createdAt      DateTime  @default(now())
+
+  trackingLink TrackingLink? @relation(fields: [trackingLinkId], references: [id], onDelete: SetNull)
+  entries      Entry[]
+  payouts      Payout[]
+
+  @@index([lastIp])
+  @@index([deviceHash])
+}
+
+model Tournament {
+  id        String           @id @default(cuid())
+  slug      String           @unique // авто из name
+  name      String
+  sport     String
+  prizePool Decimal          @db.Decimal(18, 2)
+  startAt   DateTime
+  endAt     DateTime
+  status    TournamentStatus @default(DRAFT)
+  createdAt DateTime         @default(now())
+
+  rounds  Round[]
+  entries Entry[]
+  payouts Payout[]
+  // teamsOnly и extraLivesLimit в MVP не заводим
+}
+
+model Round {
+  id                 String      @id @default(cuid())
+  tournamentId       String
+  index              Int
+  lockAt             DateTime // жёсткий дедлайн приёма прогнозов
+  status             RoundStatus @default(PENDING)
+  needsAdminDecision Boolean     @default(false) // Day 0: отменены матчи, нужно решение админа
+  postponedAt        DateTime? // Day 0: раунд перенесён админом
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  matches    Match[]
+
+  @@unique([tournamentId, index])
+}
+
+model Match {
+  id           String      @id @default(cuid())
+  roundId      String
+  source       MatchSource // API (импорт) или MANUAL (форма в админке)
+  provider     String?
+  externalId   String?
+  league       String
+  home         String
+  away         String
+  homeLogoUrl  String?
+  awayLogoUrl  String?
+  startsAt     DateTime
+  status       MatchStatus @default(SCHEDULED)
+  winner       Pick?
+  overriddenBy String? // кто руками выставил результат или отмену
+  overriddenAt DateTime? // Day 0: когда сделан override
+
+  round       Round        @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  predictions Prediction[]
+
+  @@unique([provider, externalId]) // импортированный матч не дублируется
+  @@index([roundId])
+}
+
+model Entry {
+  id                String      @id @default(cuid())
+  userId            String
+  tournamentId      String
+  status            EntryStatus @default(ALIVE)
+  eliminatedInRound Int?
+  createdAt         DateTime    @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tournament  Tournament   @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  predictions Prediction[]
+
+  @@unique([userId, tournamentId])
+}
+
+model Prediction {
+  id         String   @id @default(cuid())
+  entryId    String
+  matchId    String
+  pick       Pick // основной выбор: 1 / X / 2
+  skillScore String? // опционально, например 2-0 (тайбрейк), формат валидирует Zod
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  entry Entry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, matchId]) // защита от двойного клика
+}
+
+model Payout {
+  id            String       @id @default(cuid())
+  userId        String
+  tournamentId  String
+  walletAddress String
+  amount        Decimal      @db.Decimal(18, 2)
+  status        PayoutStatus @default(PENDING)
+  createdAt     DateTime     @default(now())
+  paidAt        DateTime?
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, tournamentId])
+}
+
+model TrackingLink {
+  id             String   @id @default(cuid())
+  campaign       String
+  code           String   @unique
+  clicks         Int      @default(0) // уникальные клики
+  registrations  Int      @default(0)
+  qualifiedCount Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  users     User[]
+  clicksLog TrackingClick[]
+}
+
+// Day 0: хранит уникальных посетителей ссылки, чтобы повторный клик с того же устройства не удваивал clicks.
+model TrackingClick {
+  id             String   @id @default(cuid())
+  trackingLinkId String
+  visitorHash    String // хеш cookie/устройства посетителя, без персональных данных
+  createdAt      DateTime @default(now())
+
+  trackingLink TrackingLink @relation(fields: [trackingLinkId], references: [id], onDelete: Cascade)
+
+  @@unique([trackingLinkId, visitorHash])
+}
