@@ -20,7 +20,8 @@ if (u.username || u.password) fail('userinfo is not allowed');
 if (u.port) fail('port is not allowed');
 if (u.search || u.hash) fail('query/fragment is not allowed');
 if (u.pathname !== '/') fail('path is not allowed');
-if (raw.replace(/\/$/, '') !== `https://${u.hostname}`) fail('URL must be exactly https://<host>[/] in lower-case');
+if (raw.replace(/\/$/, '') !== `https://${u.hostname}`)
+  fail('URL must be exactly https://<host>[/] in lower-case');
 if (u.hostname !== STAGING && !PREVIEW.test(u.hostname)) {
   fail(`host ${u.hostname} is not staging or a Railway PR preview`);
 }
