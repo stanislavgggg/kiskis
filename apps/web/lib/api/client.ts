@@ -1,5 +1,10 @@
 import type { ZodType, ZodTypeDef } from 'zod';
-import { errorCodeSchema, type ErrorCode } from '@kiskis/shared';
+import {
+  errorCodeSchema,
+  SERVER_NOW_HEADER,
+  serverNowHeaderSchema,
+  type ErrorCode,
+} from '@kiskis/shared';
 
 /** Код ошибки клиента: код контракта либо локальный (сеть / неожиданный ответ). */
 export type ClientErrorCode = ErrorCode | 'NETWORK' | 'UNKNOWN';
@@ -17,8 +22,21 @@ export class ApiClientError extends Error {
 
 export interface ApiResult<T> {
   data: T;
-  /** Серверное время по заголовку `Date` ответа (epoch ms) — контракт отдельного поля не задаёт. */
+  /** Серверное время (Clock.now()) по `X-Server-Now` (epoch ms); `null`, если заголовка нет/он невалиден — смещение часов не меняется. */
   serverNow: number | null;
+}
+
+/**
+ * Серверное время из `X-Server-Now` (ISO, валидируется схемой контракта). Нет заголовка или он
+ * невалиден — `null`. HTTP `Date` для игровых дедлайнов не используется (API_CONTRACT, GGG-30).
+ */
+export function parseServerNow(headers: Headers): number | null {
+  const raw = headers.get(SERVER_NOW_HEADER);
+  if (!raw) return null;
+  const parsed = serverNowHeaderSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const ms = Date.parse(parsed.data);
+  return Number.isNaN(ms) ? null : ms;
 }
 
 /**
@@ -42,9 +60,7 @@ export async function apiFetch<T>(
     throw new ApiClientError('NETWORK', 0);
   }
 
-  const dateHeader = res.headers.get('date');
-  const parsedDate = dateHeader ? Date.parse(dateHeader) : NaN;
-  const serverNow = Number.isNaN(parsedDate) ? null : parsedDate;
+  const serverNow = parseServerNow(res.headers);
 
   let payload: unknown = null;
   try {
