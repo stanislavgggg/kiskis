@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { patchMeBodySchema, putPredictionsBodySchema } from './player';
-import { adminMatchOverrideSchema } from './admin';
+import { adminMatchOverrideSchema, logoUrlSchema } from './admin';
 import { AUDIT_META_SCHEMAS, ADMIN_ACTIONS } from '../auditMeta';
 
 describe('patchMeBodySchema', () => {
@@ -85,4 +85,21 @@ describe('audit meta', () => {
     ).toBe(true);
     expect(AUDIT_META_SCHEMAS.USER_BAN.safeParse({}).success).toBe(false);
   });
+});
+
+describe('logoUrlSchema', () => {
+  it.each([
+    'https://cdn.example.com/a.png',
+    'http://localhost:3000/a.png',
+    `/api/uploads/logos/${'a'.repeat(32)}.png`,
+  ])('принимает %s', (v) => expect(logoUrlSchema.safeParse(v).success).toBe(true));
+  it.each([
+    'javascript:alert(1)',
+    'data:image/svg+xml;base64,AAAA',
+    '//evil.example/a.png',
+    '/etc/passwd',
+    '/api/uploads/logos/../../x',
+    'ftp://x/a.png',
+    '',
+  ])('отклоняет %j', (v) => expect(logoUrlSchema.safeParse(v).success).toBe(false));
 });

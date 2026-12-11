@@ -1,5 +1,6 @@
 import { PrismaClient, type Match, type Round, type Tournament, type User } from '@kiskis/db';
 import type { Clock } from '@kiskis/shared';
+import type { SportsProvider } from '@kiskis/engine';
 import { setTestDeps, type Deps } from '../deps';
 
 /** Интеграционные тесты требуют Postgres с применёнными миграциями (DATABASE_URL). В CI он есть всегда. */
@@ -111,11 +112,12 @@ export function mkEntry(
 }
 
 /** Подменяет Deps: сессия определяется заголовком `x-test-user` (id пользователя) — как будто Auth.js вернул JWT.sub. */
-export function useTestDeps(clock: Clock): Deps {
+export function useTestDeps(clock: Clock, provider: SportsProvider | null = null): Deps {
   const deps: Deps = {
     db,
     clock,
     getSessionUserId: async (req) => req.headers.get('x-test-user'),
+    getProvider: () => provider,
   };
   setTestDeps(deps);
   return deps;
@@ -148,4 +150,11 @@ export async function expectError(res: Response, status: number, code: string): 
   if (res.status !== status || body.error?.code !== code) {
     throw new Error(`expected ${status} ${code}, got ${res.status} ${JSON.stringify(body)}`);
   }
+}
+
+export const mkAdmin = (over: Partial<User> = {}) => mkUser({ role: 'ADMIN', ...over });
+
+/** Записи журнала (старые сверху) — для проверки «ровно одна запись на мутацию». */
+export function auditRows(where: Record<string, unknown> = {}) {
+  return db.adminAuditLog.findMany({ where, orderBy: { createdAt: 'asc' } });
 }

@@ -23,3 +23,24 @@ describe('isSimulatorEnabled', () => {
     expect(isSimulatorEnabled('development')).toBe(false);
   });
 });
+
+describe('loadStorageEnv', () => {
+  it('по умолчанию — локальный том', async () => {
+    const { loadStorageEnv } = await import('./config');
+    expect(loadStorageEnv({})).toMatchObject({ UPLOADS_DIR: './.uploads', S3_REGION: 'auto' });
+    expect(loadStorageEnv({}).S3_BUCKET).toBeUndefined();
+  });
+  it('S3_BUCKET требует ключи и публичный URL; пустые значения игнорируются', async () => {
+    const { loadStorageEnv } = await import('./config');
+    expect(() => loadStorageEnv({ S3_BUCKET: 'b' })).toThrow(/S3_ACCESS_KEY_ID/);
+    expect(
+      loadStorageEnv({
+        S3_BUCKET: 'b',
+        S3_ACCESS_KEY_ID: 'k',
+        S3_SECRET_ACCESS_KEY: 's',
+        S3_PUBLIC_BASE_URL: 'https://cdn.example.com',
+        S3_ENDPOINT: '',
+      }).S3_BUCKET,
+    ).toBe('b');
+  });
+});
