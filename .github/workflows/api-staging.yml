@@ -16,9 +16,9 @@ jobs:
     timeout-minutes: 30
     env:
       QA_BASE_URL: ${{ inputs.base_url }}
-      QA_AUTH_SECRET: ${{ secrets.E2E_AUTH_SECRET }}
-      QA_ADMIN_USER_ID: ${{ secrets.E2E_ADMIN_USER_ID }}
-      QA_TELEGRAM_BOT_TOKEN: ${{ secrets.E2E_TELEGRAM_BOT_TOKEN }}
+      QA_AUTH_SECRET: ${{ secrets.QA_AUTH_SECRET }}
+      QA_ADMIN_USER_ID: ${{ secrets.QA_ADMIN_USER_ID }}
+      QA_TELEGRAM_BOT_TOKEN: ${{ secrets.QA_TELEGRAM_BOT_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
