@@ -19,10 +19,16 @@ export async function bootstrapAdmin(
   if (!email) return { status: 'skipped' };
   if (!EMAIL_RE.test(email)) throw new Error('BOOTSTRAP_ADMIN_EMAIL is not a valid email');
 
-  const existing = await db.user.findUnique({ where: { email } });
+  let existing = await db.user.findUnique({ where: { email } });
   if (!existing) {
-    const u = await db.user.create({ data: { email, role: 'ADMIN' } });
-    return { status: 'created', userId: u.id, email };
+    try {
+      const u = await db.user.create({ data: { email, role: 'ADMIN' } });
+      return { status: 'created', userId: u.id, email };
+    } catch (e) {
+      // Гонка двух релизов: пользователя создал параллельный процесс (уникальный email) — читаем его.
+      if ((e as { code?: string }).code !== 'P2002') throw e;
+      existing = await db.user.findUniqueOrThrow({ where: { email } });
+    }
   }
   if (existing.role === 'ADMIN') return { status: 'unchanged', userId: existing.id, email };
   await db.user.update({ where: { id: existing.id }, data: { role: 'ADMIN' } });
