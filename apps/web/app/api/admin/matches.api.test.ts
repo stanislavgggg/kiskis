@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeSportsProvider, type FakeProviderStore } from '@kiskis/engine';
+import {
+  FakeSportsProvider,
+  ProviderError,
+  type FakeProviderStore,
+  type SportsProvider,
+} from '@kiskis/engine';
 import * as matches from './matches/route';
 import * as matchImport from './matches/import/route';
 import * as match from './matches/[id]/route';
@@ -283,6 +288,20 @@ describe.skipIf(!hasDb)('admin: matches — импорт из SportsProvider', (
     await fixture('f1', { status: 'LIVE' });
     expect(((await (await imp(window)).json()) as { updated: number }).updated).toBe(1);
     expect(await auditRows({ action: 'MATCH_IMPORT' })).toHaveLength(2);
+  });
+
+  it('сбой провайдера → 502 PROVIDER_ERROR, данные и аудит не меняются (BE-31)', async () => {
+    const failing: SportsProvider = {
+      providerName: () => 'fake',
+      fetchFixtures: async () => {
+        throw new ProviderError('upstream down');
+      },
+      fetchByExternalIds: async () => [],
+    };
+    useTestDeps(clock, failing);
+    await expectError(await imp(window), 502, 'PROVIDER_ERROR');
+    expect(await db.match.count()).toBe(0);
+    expect(await auditRows()).toHaveLength(0);
   });
 
   it('400: from > to, неверное тело; провайдер не настроен → 404', async () => {

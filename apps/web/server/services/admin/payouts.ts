@@ -49,10 +49,20 @@ export async function markPayoutPaid(deps: ServiceDeps, actorId: string, id: str
     const paidAt = deps.clock.now();
     // Условный апдейт защищает от гонки двух отметок: проигравшая получает ALREADY_PAID.
     const res = await tx.payout.updateMany({
-      where: { id, status: 'PENDING' },
+      where: { id, status: 'PENDING', user: { isBanned: false } },
       data: { status: 'PAID', paidAt },
     });
-    if (res.count === 0) throw new ApiError('ALREADY_PAID', 'Payout is already paid');
+    if (res.count === 0) {
+      // Гонка: между проверками и апдейтом выплату могли оплатить, удалить или забанить пользователя — перечитываем.
+      const again = await tx.payout.findUnique({
+        where: { id },
+        include: { user: { select: userSelect } },
+      });
+      if (!again) throw notFound('Payout');
+      if (again.status === 'PENDING' && again.user.isBanned)
+        throw new ApiError('PAYOUT_USER_BANNED', 'Payout user is banned');
+      throw new ApiError('ALREADY_PAID', 'Payout is already paid');
+    }
     await writeAudit(tx, deps.clock, {
       actorId,
       action: 'PAYOUT_MARK_PAID',
