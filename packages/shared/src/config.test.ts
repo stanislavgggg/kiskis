@@ -10,6 +10,15 @@ describe('loadConfig', () => {
   it('rejects invalid APP_ENV', () => {
     expect(() => loadConfig({ ...ok, APP_ENV: 'qa' })).toThrow(/APP_ENV/);
   });
+  it('rejects missing APP_ENV (fail-fast)', () => {
+    const noEnv = { ...ok, APP_ENV: undefined };
+    expect(() => loadConfig(noEnv)).toThrow(/APP_ENV/);
+    expect(() => loadConfig({ ...ok, APP_ENV: '' })).toThrow(/APP_ENV/);
+  });
+  it('rejects APP_ENV typo / wrong case', () => {
+    expect(() => loadConfig({ ...ok, APP_ENV: 'Staging' })).toThrow(/APP_ENV/);
+    expect(() => loadConfig({ ...ok, APP_ENV: 'prod' })).toThrow(/APP_ENV/);
+  });
   it('rejects missing vars', () => {
     expect(() => loadConfig({ APP_ENV: 'development' })).toThrow(/DATABASE_URL/);
   });
