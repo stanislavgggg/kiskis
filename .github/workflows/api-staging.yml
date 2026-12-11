@@ -34,7 +34,7 @@ jobs:
           case "$QA_BASE_URL" in
             *web-production-*) echo "production is not a target"; exit 1;; esac
       - name: BE-01…BE-32 (apps/web/tests/api)
-        run: pnpm --filter web test:api
+        run: pnpm --filter @kiskis/web test:api
       - name: simulator/clock/reset
         if: always()
         working-directory: apps/web
