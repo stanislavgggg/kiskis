@@ -4,7 +4,7 @@
 
 ## 0. Что мы строим
 Бесплатная (free-to-play / sweepstakes-модель **без реальных денег**) игра-прогноз на выбывание: игрок выбирает исход матча до дедлайна, угадал — идёт дальше, ошибся — выбывает. Лучшие получают приз от компании (выплата вручную вне системы).
-Название, бренд, палитра и тексты — **новые и уникальные**. Кодовое имя репозитория: `kiskis`. Išlikimas — только референс механики, его дизайн, тексты и название не копируем.
+Название продукта — **LastPick**, палитра — тёмный графит + лайм; бренд и тексты — **новые и уникальные**. Кодовое имя репозитория: `kiskis`. Išlikimas — только референс механики, его дизайн, тексты и название не копируем.
 
 ## 1. Источники правды (по порядку)
 1. `AGENTS.md` (этот файл)
@@ -17,12 +17,12 @@
 
 ## 2. Стек (менять нельзя без Architect + approve Owner)
 - **Монорепо:** `apps/web` (Next.js), `apps/worker` (BullMQ), `packages/shared` (общие типы, Zod-схемы, конфиг).
-- **Frontend и админка:** Next.js (App Router), TypeScript (strict), Tailwind CSS, shadcn/ui, next-intl (переводы в JSON-файлах в Git: `messages/en.json` и второй язык первого гео), Zod для форм и конфига.
+- **Frontend и админка:** Next.js (App Router), TypeScript (strict), Tailwind CSS, shadcn/ui, next-intl (на старте только `messages/en.json` в Git; структура next-intl сохраняется, чтобы язык добавлялся новым JSON-файлом), Zod для форм и конфига.
 - **База:** PostgreSQL + Prisma.
 - **Очереди и воркеры:** Redis + BullMQ (синк матчей, закрытие приёма по `lockAt`, расчёт выбывания).
-- **Спорт-данные:** интерфейс `SportsProvider` (реализация под API-Sports или PandaScore — провайдер ещё не выбран) + ручное создание матчей в админке.
+- **Спорт-данные:** интерфейс `SportsProvider`, реализация — **API-Sports** (API-Football + API-Basketball); на staging/preview — `FakeSportsProvider`. Ручное создание матчей в админке — fallback.
 - **Auth:** Auth.js или Better Auth (email, Google, Telegram Login) + роль админа.
-- **Тесты:** Vitest (unit и API), Playwright (E2E, mobile + desktop).
+- **Тесты:** Vitest (unit и API), Playwright (E2E, mobile + desktop; запускается в GitHub Actions против preview-деплоя PR).
 - **CI/CD:** GitHub Actions + Railway (staging и PR Preview Environments).
 - **Время:** интерфейс `Clock` + симулятор времени и исходов на staging/preview.
 
@@ -50,7 +50,7 @@
 - **Gate 1 Review:** агент **другой модели**. PR от Claude Code (`claude_local`) проверяет `codex_local` (Code Reviewer). PR от Codex (Frontend Coder) проверяет агент на Claude Code (Architect или Backend QA).
 - **Gate 2 CI:** `tsc`, lint, Vitest, сборка, миграции применяются на чистой БД.
 - **Gate 3 QA:** оба контура (Backend QA и Frontend / E2E QA) зелёные на preview-деплое PR.
-- **Gate 4 Human:** approve Owner (Станислав). Обязателен для всего, что касается выбывания, дедлайнов, победителей, призов и ручного override.
+- **Gate 4 Human:** approve Owner (Станислав). Отдельного человека-разработчика на ревью движка нет: его заменяют Gate 1 (кросс-модельное ревью) и обязательные unit-тесты (§8 п.1). Обязателен для всего, что касается выбывания, дедлайнов, победителей, призов и ручного override.
 
 ## 6. Запрет на самоапрув
 Автор PR **никогда** не апрувит свой PR, не мержит его и не закрывает свою задачу как «QA пройдено». QA — отдельные сотрудники.
