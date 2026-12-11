@@ -54,10 +54,6 @@
   * {
     @apply border-border;
   }
-  html,
-  body {
-    overflow-x: clip;
-  }
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }

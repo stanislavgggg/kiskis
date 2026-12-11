@@ -291,4 +291,50 @@ test.describe('Админка: 6 разделов', () => {
     const dup = await api('POST', '/api/admin/tracking-links', { campaign: 'dup', code });
     expect(dup.status).toBe(409);
   });
+  test('mobile: ни один раздел админки и шторка «New link» не шире экрана', async ({
+    admin,
+    seeded,
+  }, testInfo) => {
+    void seeded;
+    test.skip(testInfo.project.name !== 'mobile', 'только mobile-проект');
+    const overflow = async (label: string) => {
+      const r = await admin.evaluate(() => {
+        const iw = window.innerWidth;
+        const off = [...document.querySelectorAll<HTMLElement>('body *')]
+          .filter((e) => e.getBoundingClientRect().right > iw + 1)
+          .slice(0, 8)
+          .map(
+            (e) =>
+              `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 80)} right=${Math.round(e.getBoundingClientRect().right)}`,
+          );
+        return { sw: document.documentElement.scrollWidth, iw, off };
+      });
+      expect(
+        r.sw,
+        `${label}: scrollWidth ${r.sw} > ${r.iw}; выходят за край: ${r.off.join(' | ')}`,
+      ).toBeLessThanOrEqual(r.iw);
+    };
+    for (const path of [
+      '/admin',
+      '/admin/tournaments',
+      '/admin/matches',
+      '/admin/users',
+      '/admin/payouts',
+      '/admin/tracking',
+      '/admin/audit',
+    ]) {
+      await admin.goto(path);
+      await expect(admin.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await overflow(path);
+    }
+    await admin.goto('/admin/tracking');
+    await admin.getByTestId('tracking-new').click();
+    const dlg = admin.getByRole('dialog');
+    await expect(dlg).toBeVisible();
+    const box = await dlg.boundingBox();
+    const vw = admin.viewportSize()!.width;
+    expect(box!.x).toBeGreaterThanOrEqual(-1);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(vw + 1);
+    await overflow('/admin/tracking + dialog');
+  });
 });

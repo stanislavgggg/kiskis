@@ -55,7 +55,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip md:grid md:grid-cols-[240px_minmax(0,1fr)]">
+    <div className="min-h-screen w-full max-w-full md:grid md:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="hidden border-r bg-card p-4 md:block">
         <Link href="/admin" className="mb-6 block px-3" aria-label={t('common.appName')}>
           <Wordmark name={t('common.appName')} />

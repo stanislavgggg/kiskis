@@ -1,8 +1,12 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
+/**
+ * `relative` обязателен: иначе абсолютные потомки (sr-only в кнопках колонки Actions) берут за containing block
+ * initial block, их позиция внутри прокрутки таблицы выходит за viewport и расширяет всю страницу (GGG-76).
+ */
 export const Table = ({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) => (
-  <div className="w-full min-w-0 max-w-full overflow-x-auto rounded-lg border">
+  <div className="relative w-full min-w-0 max-w-full overflow-x-auto rounded-lg border">
     <table className={cn('w-full caption-bottom text-sm', className)} {...props} />
   </div>
 );
