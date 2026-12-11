@@ -19,6 +19,7 @@ import { apiFetch, ApiClientError } from '@/lib/api/client';
 import { formatDateTime } from '@/lib/format';
 import { buildPredictionItems, isPredictable } from '@/lib/predictions';
 import { useApiErrorText } from './api-error';
+import { TeamLogo } from './team-logo';
 import type { MyEntry, PublicRound } from './types';
 
 const TO_UI: Record<ApiPick, UiPick> = { HOME: '1', DRAW: 'X', AWAY: '2' };
@@ -130,9 +131,15 @@ export function PredictionForm({
               <span>{formatDateTime(m.startsAt)}</span>
             </div>
             <div className="flex items-center justify-between gap-2 text-base font-semibold">
-              <span className="min-w-0 flex-1 truncate text-left">{m.home}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                <TeamLogo name={m.home} url={m.homeLogoUrl} />
+                <span className="truncate">{m.home}</span>
+              </span>
               <span className="text-xs text-muted-foreground">{t('vs')}</span>
-              <span className="min-w-0 flex-1 truncate text-right">{m.away}</span>
+              <span className="flex min-w-0 flex-1 items-center justify-end gap-2 text-right">
+                <span className="truncate">{m.away}</span>
+                <TeamLogo name={m.away} url={m.awayLogoUrl} />
+              </span>
             </div>
             {!predictable ? (
               <p className="text-sm text-muted-foreground" data-testid="match-unavailable">
