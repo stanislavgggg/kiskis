@@ -4,6 +4,7 @@ export * from './errors';
 export * from './publicName';
 export * from './skillScore';
 export * from './prize';
+export * from './providerStatus';
 export * from './telegram';
 export * from './auditMeta';
 export * from './schemas';

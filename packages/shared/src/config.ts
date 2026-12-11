@@ -7,6 +7,8 @@ export const configSchema = z.object({
   APP_ENV: z.enum(APP_ENVS),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
+  /** Ключ API-Sports (только env, в репо не хранится). Не нужен на staging/preview (fake-провайдер). */
+  API_SPORTS_KEY: z.string().min(1).optional(),
 });
 
 export type Config = z.infer<typeof configSchema>;
