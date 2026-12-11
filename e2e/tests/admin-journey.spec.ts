@@ -58,7 +58,7 @@ test.describe('E2E-04 админ: турнир и матчи', () => {
     await admin.goto('/admin/matches');
     await admin.getByTestId('matches-filter-league').fill(league);
     await admin.getByTestId(`match-cancel-${mCancel.id}`).click();
-    await admin.getByTestId('match-cancel-confirm').click();
+    await admin.getByTestId('match-cancel-confirm-confirm').click();
     await expect
       .poll(
         async () =>
@@ -238,17 +238,14 @@ test.describe('E2E-09 пользователи: мультиакк-флаг и �
 
     const player = await playerPage(U.p3);
     await player.goto(`/tournaments/${T.tOpen}`);
-    // Забаненный не может вступить: либо кнопка выдаёт ошибку, либо экран объясняет причину.
+    // Забаненный не может вступить: дожидаемся кнопки (экран загрузился), клик → join-error.
     const join = player.getByTestId('join-button');
-    if (await join.count()) {
-      await join.click();
-      await expect(player.getByTestId('join-error')).toHaveText(en.errors.codes.USER_BANNED);
-    } else {
-      await expect(player.getByText(en.errors.codes.USER_BANNED)).toBeVisible();
-    }
+    await expect(join).toBeVisible();
+    await join.click();
+    await expect(player.getByTestId('join-error')).toHaveText(en.apiErrors.USER_BANNED);
     // Прогноз забаненного не сохраняется (API; в UI форма недоступна без участия).
     const cookie = await loginAsCookie(U.p3);
-    const tOpen = await tournament(T.tOpen);
+    const tOpen = await tournament(T.tOpen, cookie);
     const round = (tOpen.rounds as Json[]).find((r) => r.id === seeded.ids.rounds.tOpenR1)!;
     const r = await api(
       'PUT',

@@ -164,7 +164,7 @@ test.describe('E2E-06 сквозной путь трекинг-ссылки', { 
     await page.goto(`/r/${link.code}`); // то же устройство (cookie посетителя)
     expect((await trackingLink(link.code)).clicks).toBe(1);
     await registerNew(page);
-    const t = await tournament(T.tOpen, null);
+    const t = await tournament(T.tOpen);
     const m1 = (t.rounds as { id: string; matches: { id: string }[] }[])
       .find((r) => r.id === R.tOpenR1)!
       .matches.find((m) => m.id !== m2)!.id;
