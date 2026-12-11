@@ -1,6 +1,6 @@
 # docs/API_CONTRACT.md — базовый контракт API
 
-Статус: **Gate 0: технические правки GGG-4 + решения Owner из GGG-1 (SPEC §7) + решения CTO по SPEC §9 и выбор Auth.js v5 (GGG-8).** Владелец: Architect / Spec-Keeper — единственный, кто меняет контракт (через PR на спеку).
+Статус: **Gate 0: технические правки GGG-4 + решения Owner из GGG-1 (SPEC §7) + решения CTO по SPEC §9 и выбор Auth.js v5 (GGG-8) + закрытие пробелов Admin API (GGG-28).** Владелец: Architect / Spec-Keeper — единственный, кто меняет контракт (через PR на спеку).
 Backend реализует, Frontend интегрируется строго по контракту (не придумывает эндпоинты), QA пишет проверки по нему.
 Открытых пометок «ждёт Owner» нет: вопросы SPEC §9 закрыты решениями CTO (автопилот, GGG-7).
 
@@ -25,8 +25,10 @@ Backend реализует, Frontend интегрируется строго п�
 | 401 | Не авторизован |
 | 403 | Нет прав (чужие данные, не админ, не участник) или игрок `isBanned` |
 | 404 | Объект не найден (в т.ч. турнир в `DRAFT` для игрока — и чтение, и `join`) или симулятор выключен |
-| 409 | Конфликт состояния (повторная отметка PAID, выплата забаненному, дубль кода трекинг-ссылки, недопустимый переход статуса, уже участвует, правка раунда не в `PENDING`, пересчёт не последнего / завершённого раунда) |
+| 409 | Конфликт состояния (повторная отметка PAID, выплата забаненному, дубль кода трекинг-ссылки, недопустимый переход статуса, уже участвует, правка раунда не в `PENDING`, пересчёт не последнего / завершённого раунда, дубль `index` раунда, матч уже в другом раунде) |
 | 422 | Прогноз после `lockAt`, игрок выбыл, матч не в этом раунде / отменён, исход недопустим для вида спорта, нарушен инвариант `lockAt` (в т.ч. перенос в прошлое) или вида спорта |
+| 500 | Непредвиденная ошибка сервера (`INTERNAL_ERROR`); доменные ошибки 500 не дают |
+| 502 | Сбой внешнего `SportsProvider` при импорте матчей (`PROVIDER_ERROR`) |
 
 ### Коды ошибок (`error.code`, константы в `packages/shared`)
 | Код | HTTP | Где |
@@ -47,6 +49,8 @@ Backend реализует, Frontend интегрируется строго п�
 | `TRACKING_LINK_IN_USE` | 409 | Удаление ссылки с регистрациями |
 | `DISPLAY_NAME_TAKEN` | 409 | `PATCH /api/me`: ник уже занят другим пользователем (сравнение без учёта регистра) |
 | `ROUND_NOT_EDITABLE` | 409 | Админ меняет `lockAt` или состав матчей раунда в статусе `LOCKED` / `SETTLED`; перенос `SETTLED`-раунда; любая правка раунда турнира в `FINISHED` |
+| `ROUND_INDEX_TAKEN` | 409 | `POST /api/admin/tournaments/:id/rounds`: раунд с таким `index` в турнире уже есть (в т.ч. при гонке — по ошибке уникальности `(tournamentId, index)`, не 500) |
+| `MATCH_IN_OTHER_ROUND` | 409 | `PUT /api/admin/rounds/:roundId/matches`: матч уже входит в **другой** раунд (`Match.roundId` не `null` и ≠ `roundId`); сначала его надо исключить из того раунда |
 | `ROUND_RESETTLE_FORBIDDEN` | 409 | `override` / `cancel` матча `SETTLED`-раунда, который не последний рассчитанный в турнире, или турнир `FINISHED`; в `SETTLED`-раунде override со `status ≠ FINISHED` или `cancel` последнего не отменённого матча (SPEC §9 п.4) |
 | `ROUND_LOCKED` | 422 | Прогноз при `Clock.now() >= lockAt` (только игровой эндпоинт прогнозов) |
 | `ENTRY_ELIMINATED` | 422 | Прогноз по участию не в статусе `ALIVE` (выбыл, в т.ч. по бану, или уже `WINNER`) |
@@ -56,6 +60,8 @@ Backend реализует, Frontend интегрируется строго п�
 | `LOCK_IN_PAST` | 422 | Перенос раунда с новым `lockAt <= Clock.now()` |
 | `PICK_NOT_ALLOWED` | 422 | `pick = DRAW` на матч `BASKETBALL` (SPEC §2.3) |
 | `SPORT_MISMATCH` | 422 | Матч другого вида спорта добавляется в раунд турнира |
+| `INTERNAL_ERROR` | 500 | Непредвиденная ошибка (логируется сервером); текст без деталей |
+| `PROVIDER_ERROR` | 502 | `POST /api/admin/matches/import`: `SportsProvider` не ответил, ответил не-2xx или вернул ошибки в теле. Текст без деталей провайдера (детали — в лог сервера). Данные не меняются: фикстуры запрашиваются до любой записи в БД |
 
 ## 1. Auth
 Библиотека — **Auth.js v5** (`next-auth@5`) + `@auth/prisma-adapter` (SPEC §9, «Auth»). Таблицы адаптера — `Account`, `Session`, `VerificationToken` и поля `User.emailVerified`, `name`, `image` в `prisma/schema.prisma`. `User.email` nullable: Telegram Login email не передаёт.
@@ -130,6 +136,11 @@ Backend реализует, Frontend интегрируется строго п�
 **Аудит (SPEC §4).** Каждый мутирующий админ-эндпоинт ниже в той же транзакции пишет **ровно одну** запись `AdminAuditLog` (`actorId`, `action`, `entityType`, `entityId`, `meta`, `createdAt = Clock.now()`). Действие без записи журнала — дефект.
 - Соответствие эндпоинт → `action` указано в колонке «Аудит» таблиц ниже.
 - **Исключение:** `POST /api/admin/uploads/logo` журнал не пишет — загрузка файла не меняет данные игры; URL логотипа попадает в журнал при `MATCH_CREATE` / `MATCH_UPDATE`.
+- **Исключение (GGG-28): `POST /api/admin/matches/import`** — запись `MATCH_IMPORT` пишется **отдельной транзакцией после** применения фикстур, а не в той же. Причина: импорт использует тот же код, что воркер синка (§8), где каждая фикстура применяется своей идемпотентной транзакцией (`provider + externalId`); одна транзакция на весь импорт держала бы блокировки на время всего пакета и расходилась бы с кодом синка. Правила:
+  - запись одна на вызов, только если импорт что-то создал или изменил (`created + updated > 0`); `entityType = Match`, `entityId` — первый из `meta.matchIds`, `meta: { matchIds, created, updated }`;
+  - повтор импорта без изменений записи не даёт (как идемпотентный повтор выше);
+  - сбой провайдера (502 `PROVIDER_ERROR`) — ничего не изменено, записи нет;
+  - допустимый в MVP пробел: сбой БД посреди пакета оставляет уже применённые фикстуры без записи `MATCH_IMPORT`. Это безопасно для игры: импорт не меняет состав раундов, не трогает матчи с `overriddenAt` и матчи `SETTLED`-раундов (те же правила, что у синка, который журнал админа не пишет). Сервер логирует такой сбой; админ повторяет импорт.
 - Идемпотентный повтор, который ничего не меняет (повторный `cancel` уже отменённого матча, повторный `ban`), запись **не** добавляет.
 - `meta` — Zod-схема на каждый `action` в `packages/shared`; ключи `email`, `walletAddress`, `lastIp`, `deviceHash` в `meta` запрещены (Zod отклоняет).
 - Действия симулятора, меняющие результат матча (§7), пишут журнал так же, с `actorId` вызывающего админа и `meta.via = "simulator"`.
@@ -147,9 +158,9 @@ Backend реализует, Frontend интегрируется строго п�
 | GET / POST | `/api/admin/tournaments` | Список / создать (`name`, `sport`: `FOOTBALL` \| `BASKETBALL`, `prizePool`, `startAt`, `endAt`; `slug` генерируется из `name`, при коллизии — суффикс) | POST: `TOURNAMENT_CREATE` |
 | GET / PATCH / DELETE | `/api/admin/tournaments/:id` | Чтение / изменение / удаление (удаление только в DRAFT, иначе 409 `INVALID_STATUS_TRANSITION`). `sport` меняется только в `DRAFT`; `prizePool` не меняется в `FINISHED` (409 `INVALID_STATUS_TRANSITION`) | `TOURNAMENT_UPDATE` / `TOURNAMENT_DELETE` |
 | POST | `/api/admin/tournaments/:id/status` | `{ "status": "OPEN" \| "RUNNING" \| "FINISHED" }`. Разрешены только переходы на шаг вперёд: `DRAFT→OPEN→RUNNING→FINISHED`; иное — 409 `INVALID_STATUS_TRANSITION`. Ручной `RUNNING→FINISHED`: 409 `INVALID_STATUS_TRANSITION`, если есть раунд `LOCKED` с `needsAdminDecision = false`; иначе в той же транзакции кандидаты = все `ALIVE`, к ним применяется тайбрейк (§8 «Проверка победителя»), назначаются `WINNER`, фиксируется `prizePerWinner`, создаются выплаты (правило «Создание выплаты» ниже); `meta.winnerEntryIds`. Автоматические переходы (`OPEN→RUNNING` при закрытии приёма, `RUNNING→FINISHED` после расчёта) делает воркер (§8), они журнал админа не пишут | `TOURNAMENT_STATUS` |
-| GET / POST | `/api/admin/tournaments/:id/rounds` | Раунды / создать слот (`index`, `lockAt`) | POST: `ROUND_CREATE` |
+| GET / POST | `/api/admin/tournaments/:id/rounds` | Раунды / создать слот (`index`, `lockAt`). `index` уже занят в турнире — 409 `ROUND_INDEX_TAKEN`; турнир `FINISHED` — 409 `ROUND_NOT_EDITABLE` | POST: `ROUND_CREATE` |
 | PATCH | `/api/admin/rounds/:roundId` | (а) `{ "lockAt" }` — изменить `lockAt`: только в статусе `PENDING` (иначе 409 `ROUND_NOT_EDITABLE`) и не позже самого раннего `startsAt` не отменённых матчей раунда (иначе 422 `LOCK_AFTER_KICKOFF`). (б) `{ "postpone": true, "lockAt": "ISO" }` — **перенос** (SPEC §9 п.3), правила ниже | `ROUND_UPDATE` / `ROUND_POSTPONE` |
-| PUT | `/api/admin/rounds/:roundId/matches` | `{ "matchIds": [...] }` — состав матчей раунда, **1–5 матчей** (иначе 400 `VALIDATION_ERROR`); только в `PENDING` (иначе 409 `ROUND_NOT_EDITABLE`), в т.ч. после переноса. 422 `LOCK_AFTER_KICKOFF`, если у матча `startsAt < lockAt`; 422 `SPORT_MISMATCH`, если `Match.sport` ≠ `Tournament.sport`; 422 `MATCH_NOT_PREDICTABLE` для `CANCELLED`/`FINISHED` матча. Исключённый матч получает `roundId = null`; прогнозы на него остаются в БД, но не учитываются в расчёте и лидерборде | `ROUND_MATCHES_SET` |
+| PUT | `/api/admin/rounds/:roundId/matches` | `{ "matchIds": [...] }` — состав матчей раунда, **1–5 матчей** (иначе 400 `VALIDATION_ERROR`); только в `PENDING` (иначе 409 `ROUND_NOT_EDITABLE`), в т.ч. после переноса. 409 `MATCH_IN_OTHER_ROUND`, если матч уже в другом раунде (переносить матч между раундами одним запросом нельзя). 422 `LOCK_AFTER_KICKOFF`, если у матча `startsAt < lockAt`; 422 `SPORT_MISMATCH`, если `Match.sport` ≠ `Tournament.sport`; 422 `MATCH_NOT_PREDICTABLE` для `CANCELLED`/`FINISHED` матча. Исключённый матч получает `roundId = null`; прогнозы на него остаются в БД, но не учитываются в расчёте и лидерборде | `ROUND_MATCHES_SET` |
 
 **Перенос раунда** (`PATCH /api/admin/rounds/:roundId` с `postpone: true`, SPEC §9 п.3), проверки по порядку:
 1. Турнир раунда `FINISHED` или раунд `SETTLED` — 409 `ROUND_NOT_EDITABLE`. Разрешено для `PENDING` и `LOCKED` (в т.ч. `needsAdminDecision = true`).
@@ -162,11 +173,16 @@ Backend реализует, Frontend интегрируется строго п�
 |---|---|---|---|
 | GET | `/api/admin/matches` | Мастер-таблица (фильтры: дата, спорт, лига, source, status, `roundId` / `unassigned=true`) | — |
 | POST | `/api/admin/matches` | **Ручное создание** (fallback к провайдеру): `sport` (`FOOTBALL` \| `BASKETBALL`), `league`, `home`, `away`, `startsAt`, `homeLogoUrl?`, `awayLogoUrl?`; `source = MANUAL`, `roundId = null` до включения в раунд | `MATCH_CREATE` |
-| POST | `/api/admin/uploads/logo` | Загрузка логотипа (multipart): только `image/png`, `image/jpeg`, `image/webp`, до 1 МБ (SVG запрещён — XSS); иначе 400. Ответ `{ "url": "..." }` | нет (исключение, см. выше) |
-| POST | `/api/admin/matches/import` | Импорт из `SportsProvider` (API-Sports; на staging/preview — fake-провайдер, §7) `{ "sport", "league"?, "from", "to" }`; повторный импорт не создаёт дублей (`provider + externalId`, `provider` = `api-sports:football` / `api-sports:basketball`) | `MATCH_IMPORT` (одна запись на вызов, `meta.matchIds`) |
+| POST | `/api/admin/uploads/logo` | Загрузка логотипа (multipart): только `image/png`, `image/jpeg`, `image/webp`, до 1 МБ (SVG запрещён — XSS); иначе 400 `VALIDATION_ERROR`. Лимит размера действует **независимо от заголовка `Content-Length`** (в т.ч. при `Transfer-Encoding: chunked` или заниженном заголовке): тело больше 1 МБ + 64 КБ на multipart-обвязку отклоняется 400 без буферизации сверх лимита. Ответ `{ "url": "..." }` (локальное хранилище — путь `/api/uploads/logos/<name>`, см. ниже; S3 — `S3_PUBLIC_BASE_URL/...`) | нет (исключение, см. выше) |
+| POST | `/api/admin/matches/import` | Импорт из `SportsProvider` (API-Sports; на staging/preview — fake-провайдер, §7) `{ "sport", "league"?, "from", "to" }` (`to < from` — 400 `VALIDATION_ERROR`); повторный импорт не создаёт дублей (`provider + externalId`, `provider` = `api-sports:football` / `api-sports:basketball`). Ответ `{ "created", "updated", "skippedOverridden", "skippedLocked", "matchIds" }`. Сбой провайдера — 502 `PROVIDER_ERROR`; провайдер не зарегистрирован (production без `API_SPORTS_KEY`) — 404 `NOT_FOUND`, как выключенная функция | `MATCH_IMPORT` (одна запись на вызов, `meta.matchIds`; отдельная транзакция — исключение, см. «Аудит») |
 | PATCH | `/api/admin/matches/:id` | Правка полей матча (`sport`, `league`, `home`, `away`, `startsAt`, логотипы); результат и статус — только через `cancel` / `override` | `MATCH_UPDATE` |
 | POST | `/api/admin/matches/:id/cancel` | `status = CANCELLED`; пишет `overriddenBy` и `overriddenAt`; никто не выбывает из-за матча; раунд помечается `needsAdminDecision`, если отменены **все** его матчи. Повторный вызов идемпотентен (200, без новой записи журнала). Матч `SETTLED`-раунда — правила «Override в `SETTLED`-раунде» ниже | `MATCH_CANCEL` |
 | POST | `/api/admin/matches/:id/override` | `{ "status"?: "SCHEDULED" \| "LIVE" \| "FINISHED", "winner"?: "HOME" \| "DRAW" \| "AWAY", "homeScore"?: int, "awayScore"?: int }` — ручной результат или повторная активация; `status = FINISHED` требует `winner`, `winner` без `FINISHED` — 400; `winner = DRAW` для `BASKETBALL` — 400; счёт, если передан, должен соответствовать `winner` (иначе 400); пишет `overriddenBy` и `overriddenAt`; пересчёт затронутого раунда выполняется один раз. Матч `SETTLED`-раунда — правила ниже | `MATCH_OVERRIDE` |
+
+**Раздача логотипов (служебный роут, не админ).** `GET /api/uploads/logos/:name` — отдаёт файл, загруженный через `POST /api/admin/uploads/logo` в локальное хранилище (`UPLOADS_DIR/logos`, когда `S3_BUCKET` не задан; в режиме S3 URL ведут прямо в хранилище и роут не используется).
+- Публичный: без сессии и без проверки роли (логотипы показываются игрокам и анонимам). Не JSON-эндпоинт, не пишет журнал, не входит в `/api/admin/*`.
+- `name` — строго `^[a-f0-9]{32}\.(png|jpg|webp)$` (имя генерирует сервер при загрузке); иное имя (в т.ч. `..`, `/`, `.svg`) или отсутствующий файл — 404 `NOT_FOUND` в формате ошибки контракта.
+- 200: тело — байты файла; `Content-Type` по расширению (`image/png`, `image/jpeg`, `image/webp`), `Cache-Control: public, max-age=31536000, immutable` (имя уникально, файл не меняется), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`.
 
 **Override в `SETTLED`-раунде** (`override` и `cancel` матча, чей раунд `SETTLED`; SPEC §9 п.4):
 1. Разрешено, только если раунд — **последний рассчитанный** (максимальный `index` среди `SETTLED`) в турнире и турнир **не `FINISHED`**. Иначе 409 `ROUND_RESETTLE_FORBIDDEN`, ничего не меняется.
@@ -185,7 +201,7 @@ Backend реализует, Frontend интегрируется строго п�
 | Метод | Путь | Описание | Аудит |
 |---|---|---|---|
 | GET | `/api/admin/payouts` | Очередь: email, `displayName`, `walletAddress`, `amount`, `asset`, `status`, `paidAt`, `isBanned` пользователя | — |
-| POST | `/api/admin/payouts/:id/mark-paid` | PENDING → PAID, `paidAt = Clock.now()`. Повторно — 409 `ALREADY_PAID`. Выплата, удалённая при бане, — 404 `NOT_FOUND`; пользователь забанен (гонка) — 409 `PAYOUT_USER_BANNED` | `PAYOUT_MARK_PAID` |
+| POST | `/api/admin/payouts/:id/mark-paid` | PENDING → PAID, `paidAt = Clock.now()`. Повторно — 409 `ALREADY_PAID`. Выплата, удалённая при бане, — 404 `NOT_FOUND`; пользователь забанен — 409 `PAYOUT_USER_BANNED`, **в т.ч. при гонке с баном** (бан закоммитился между чтением выплаты и её отметкой): если отметка не прошла, ответ выбирается по свежему состоянию — пользователь `isBanned` → 409 `PAYOUT_USER_BANNED`; выплаты нет → 404 `NOT_FOUND`; выплата уже `PAID` → 409 `ALREADY_PAID`. В гонке ничего не меняется и журнал не пишется | `PAYOUT_MARK_PAID` |
 
 Создание выплаты (SPEC §9 п.1–2): в момент назначения `WINNER` (воркер после расчёта или ручной `FINISHED`, та же транзакция) система создаёт `Payout` (`PENDING`, снимок `walletAddress`), если у победителя есть кошелёк; если кошелька нет — создаётся при первом `PATCH /api/me` с кошельком. Забаненному выплата не создаётся. Не больше одной выплаты на (`userId`, `tournamentId`). Выплата только ручная (SPEC §7 п.5).
 - `amount = Tournament.prizePerWinner = floor(prizePool × 100 / N) / 100`, где `N` — число назначенных `WINNER` на момент завершения турнира; значение фиксируется в транзакции завершения и не пересчитывается (бан победителя не увеличивает долю остальных, выплата, созданная позже при указании кошелька, берёт то же значение). Остаток от округления не распределяется. Пример: `prizePool = 100.01`, `N = 2` → `50.00` каждому.
