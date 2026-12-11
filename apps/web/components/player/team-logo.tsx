@@ -1,8 +1,7 @@
-/** Логотип команды; при отсутствии — инициал-заглушка. alt = название команды. */
+/** Логотип команды (обычный img: URL произвольные, из админки); при отсутствии — инициал-заглушка. alt = название команды. */
 export function TeamLogo({ name, url }: { name: string; url: string | null }) {
   if (url) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- произвольные внешние URL из админки
       <img
         src={url}
         alt={name}
