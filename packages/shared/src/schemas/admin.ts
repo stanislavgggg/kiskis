@@ -33,7 +33,9 @@ export const adminTournamentCreateSchema = z
     endAt: isoDate,
   })
   .strict()
-  .refine((v) => new Date(v.endAt) > new Date(v.startAt), { message: 'endAt must be after startAt' });
+  .refine((v) => new Date(v.endAt) > new Date(v.startAt), {
+    message: 'endAt must be after startAt',
+  });
 export const adminTournamentPatchSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
@@ -82,7 +84,10 @@ export const adminRoundSchema = z.object({
 
 // ---- Matches ----
 export const adminMatchesQuerySchema = paginationQuerySchema.extend({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   sport: sportSchema.optional(),
   league: z.string().max(120).optional(),
   source: matchSourceSchema.optional(),
@@ -124,7 +129,11 @@ export const adminMatchOverrideSchema = z
     if (v.status === 'FINISHED' && v.winner === undefined)
       ctx.addIssue({ code: 'custom', message: 'FINISHED requires winner', path: ['winner'] });
     if (v.winner !== undefined && v.status !== 'FINISHED')
-      ctx.addIssue({ code: 'custom', message: 'winner requires status FINISHED', path: ['winner'] });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'winner requires status FINISHED',
+        path: ['winner'],
+      });
     if (v.homeScore !== undefined && v.awayScore !== undefined && v.winner !== undefined) {
       const w = v.homeScore > v.awayScore ? 'HOME' : v.homeScore < v.awayScore ? 'AWAY' : 'DRAW';
       if (w !== v.winner)

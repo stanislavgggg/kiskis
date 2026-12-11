@@ -55,7 +55,9 @@ export interface AuthProvidersConfig {
 }
 
 export function loadAuthEnv(env: Record<string, string | undefined> = process.env): AuthEnv {
-  const clean = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v !== ''));
+  const clean = Object.fromEntries(
+    Object.entries(env).filter(([, v]) => v !== undefined && v !== ''),
+  );
   const parsed = authEnvSchema.safeParse(clean);
   if (!parsed.success) {
     const details = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');

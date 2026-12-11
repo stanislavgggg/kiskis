@@ -4,7 +4,14 @@ import { cuid, isoDate, roundStatusSchema } from './schemas/common';
 /** Ключи, запрещённые в `AdminAuditLog.meta` (PII; API_CONTRACT §6). */
 export const FORBIDDEN_META_KEYS = ['email', 'walletAddress', 'lastIp', 'deviceHash'] as const;
 
-export const ENTITY_TYPES = ['Match', 'Round', 'Tournament', 'User', 'Payout', 'TrackingLink'] as const;
+export const ENTITY_TYPES = [
+  'Match',
+  'Round',
+  'Tournament',
+  'User',
+  'Payout',
+  'TrackingLink',
+] as const;
 export const entityTypeSchema = z.enum(ENTITY_TYPES);
 
 /** Рекурсивно отклоняет объект, если в нём где-то есть запрещённый ключ. */
@@ -32,7 +39,11 @@ const changes = z.record(z.string(), z.object({ from: z.unknown(), to: z.unknown
 export const AUDIT_META_SCHEMAS = {
   MATCH_CREATE: meta({ homeLogoUrl: z.string().nullish(), awayLogoUrl: z.string().nullish() }),
   MATCH_IMPORT: meta({ matchIds: ids }),
-  MATCH_UPDATE: meta({ changes, homeLogoUrl: z.string().nullish(), awayLogoUrl: z.string().nullish() }),
+  MATCH_UPDATE: meta({
+    changes,
+    homeLogoUrl: z.string().nullish(),
+    awayLogoUrl: z.string().nullish(),
+  }),
   MATCH_CANCEL: meta({
     via,
     resettledRoundId: cuid.optional(),
@@ -71,6 +82,9 @@ export type AdminActionName = keyof typeof AUDIT_META_SCHEMAS;
 export const ADMIN_ACTIONS = Object.keys(AUDIT_META_SCHEMAS) as AdminActionName[];
 
 /** Валидирует `meta` под конкретный action; бросает ZodError (в т.ч. при PII-ключах). */
-export function parseAuditMeta(action: AdminActionName, metaValue: unknown): Record<string, unknown> {
+export function parseAuditMeta(
+  action: AdminActionName,
+  metaValue: unknown,
+): Record<string, unknown> {
   return AUDIT_META_SCHEMAS[action].parse(metaValue ?? {});
 }
