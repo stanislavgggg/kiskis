@@ -14,6 +14,23 @@ export const telegramLoginSchema = z.object({
 });
 export type TelegramLogin = z.infer<typeof telegramLoginSchema>;
 
+/** Поля виджета, участвующие в подписи. Прочее (csrfToken, callbackUrl от Auth.js) игнорируется. */
+export const TELEGRAM_WIDGET_FIELDS = [
+  'id',
+  'first_name',
+  'last_name',
+  'username',
+  'photo_url',
+  'auth_date',
+  'hash',
+] as const;
+
+export function pickTelegramWidgetFields(raw: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of TELEGRAM_WIDGET_FIELDS) if (raw[k] !== undefined) out[k] = raw[k];
+  return out;
+}
+
 export const TELEGRAM_MAX_AGE_SECONDS = 86400;
 
 /** Строка проверки: поля кроме `hash`, отсортированы, `key=value` через `\n`. */
@@ -40,10 +57,11 @@ export function verifyTelegramLogin(
   botToken: string,
   clock: Clock,
 ): TelegramVerifyResult {
-  const parsed = telegramLoginSchema.safeParse(raw);
-  if (!parsed.success || typeof raw !== 'object' || raw === null)
-    return { ok: false, reason: 'malformed' };
-  const expected = Buffer.from(telegramHash(raw as Record<string, unknown>, botToken), 'hex');
+  if (typeof raw !== 'object' || raw === null) return { ok: false, reason: 'malformed' };
+  const fields = pickTelegramWidgetFields(raw as Record<string, unknown>);
+  const parsed = telegramLoginSchema.safeParse(fields);
+  if (!parsed.success) return { ok: false, reason: 'malformed' };
+  const expected = Buffer.from(telegramHash(fields, botToken), 'hex');
   const actual = Buffer.from(parsed.data.hash.toLowerCase(), 'hex');
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual))
     return { ok: false, reason: 'bad_signature' };

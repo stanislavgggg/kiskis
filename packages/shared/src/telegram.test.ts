@@ -15,6 +15,15 @@ function signed(over: Record<string, unknown> = {}) {
 }
 
 describe('verifyTelegramLogin', () => {
+  it('игнорирует служебные поля Auth.js (csrfToken, callbackUrl) при проверке подписи', () => {
+    const r = verifyTelegramLogin(
+      { ...signed(), csrfToken: 'abc', callbackUrl: 'http://localhost/x' },
+      TOKEN,
+      at(1_000_100),
+    );
+    expect(r.ok).toBe(true);
+  });
+
   it('accepts valid signature', () => {
     const r = verifyTelegramLogin(signed(), TOKEN, at(1_000_100));
     expect(r.ok && r.data.id).toBe('42');

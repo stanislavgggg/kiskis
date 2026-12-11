@@ -60,11 +60,18 @@ export async function createDeferredPayouts(
   for (const w of winners) {
     const amount = w.tournament.prizePerWinner;
     if (!amount) continue;
-    await tx.payout.upsert({
-      where: { userId_tournamentId: { userId: user.id, tournamentId: w.tournamentId } },
-      create: { userId: user.id, tournamentId: w.tournamentId, walletAddress: wallet, amount },
-      update: {}, // уже созданная выплата хранит снимок кошелька и не меняется
-    });
+    // Уже созданная выплата хранит снимок кошелька и не меняется. Параллельный PATCH мог
+    // создать её раньше (P2002) — это не ошибка. SAVEPOINT, чтобы транзакция не сломалась.
+    await tx.$executeRaw`SAVEPOINT payout_create`;
+    try {
+      await tx.payout.create({
+        data: { userId: user.id, tournamentId: w.tournamentId, walletAddress: wallet, amount },
+      });
+      await tx.$executeRaw`RELEASE SAVEPOINT payout_create`;
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+      await tx.$executeRaw`ROLLBACK TO SAVEPOINT payout_create`;
+    }
   }
 }
 

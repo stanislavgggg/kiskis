@@ -8,6 +8,9 @@ const MAX_ATTEMPTS = 3;
  * `qualifiedAt` и `qualifiedCount + 1`, ровно один раз. Идемпотентно: условный `updateMany` по `qualifiedAt IS NULL`.
  */
 export async function applyQualification(tx: Tx, userId: string, now: Date): Promise<boolean> {
+  // Сериализуем параллельные сохранения одного пользователя: иначе две транзакции
+  // видят по одному прогнозу и обе не квалифицируют (lost update).
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
   const total = await tx.prediction.count({ where: { entry: { userId } } });
   if (total < 2) return false;
   const r = await tx.user.updateMany({
