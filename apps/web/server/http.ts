@@ -1,7 +1,7 @@
 import { ZodError, type ZodType, type ZodTypeDef } from 'zod';
 import { Prisma } from '@kiskis/db';
 import { EngineError, ProviderError } from '@kiskis/engine';
-import { ApiError, errorResponse } from '@kiskis/shared';
+import { ApiError, SERVER_NOW_HEADER, errorResponse } from '@kiskis/shared';
 import { getDeps, type Deps } from './deps';
 
 export interface ApiContext {
@@ -15,13 +15,32 @@ type RouteCtx = { params: Promise<Record<string, string>> };
 /** Оборачивает Route Handler: Deps, params, единый формат ошибок контракта, без 500 на доменных ошибках. */
 export function api(fn: (c: ApiContext) => Promise<Response>) {
   return async (req: Request, routeCtx: RouteCtx): Promise<Response> => {
+    let deps: Deps | null = null;
+    let res: Response;
     try {
       const params = (await routeCtx.params) ?? {};
-      return await fn({ req, params, deps: await getDeps() });
+      deps = await getDeps();
+      res = await fn({ req, params, deps });
     } catch (e) {
-      return toErrorResponse(e);
+      res = toErrorResponse(e);
     }
+    return withServerNow(res, deps);
   };
+}
+
+/** Добавляет `X-Server-Now` = Clock.now() (API_CONTRACT «Общие правила»). Нет Clock (сбой getDeps) — без заголовка. */
+function withServerNow(res: Response, deps: Deps | null): Response {
+  if (!deps) return res;
+  const value = deps.clock.now().toISOString();
+  try {
+    res.headers.set(SERVER_NOW_HEADER, value);
+    return res;
+  } catch {
+    // Заголовки immutable (напр. Response.redirect/fetch) — пересоздаём ответ.
+    const headers = new Headers(res.headers);
+    headers.set(SERVER_NOW_HEADER, value);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  }
 }
 
 export function toErrorResponse(e: unknown): Response {

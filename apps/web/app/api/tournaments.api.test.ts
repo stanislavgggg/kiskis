@@ -123,7 +123,7 @@ describe.skipIf(!hasDb)('tournaments API', () => {
         email: 'secret@example.test',
         walletAddress: '0x' + 'a'.repeat(40),
         lastIp: '1.2.3.4',
-        deviceHash: 'dh',
+        deviceHash: 'PRIVATE_DH_SENTINEL_7f3a9c',
       });
       const anon = await mkUser();
       const we = await mkEntry(winner.id, g.tournament.id, 'WINNER');
@@ -143,7 +143,7 @@ describe.skipIf(!hasDb)('tournaments API', () => {
         'secret@example.test',
         '0x' + 'a'.repeat(40),
         '1.2.3.4',
-        'dh',
+        'PRIVATE_DH_SENTINEL_7f3a9c',
         'predictions',
         '"email"',
         'walletAddress',
