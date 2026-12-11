@@ -21,7 +21,7 @@
 - **База:** PostgreSQL + Prisma.
 - **Очереди и воркеры:** Redis + BullMQ (синк матчей, закрытие приёма по `lockAt`, расчёт выбывания).
 - **Спорт-данные:** интерфейс `SportsProvider`, реализация — **API-Sports** (API-Football + API-Basketball); на staging/preview — `FakeSportsProvider`. Ручное создание матчей в админке — fallback.
-- **Auth:** Auth.js или Better Auth (email, Google, Telegram Login) + роль админа.
+- **Auth:** Auth.js v5 (`next-auth`) + `@auth/prisma-adapter`, JWT-сессия (email magic link, Google, Telegram Login через Credentials) + роль админа (выбор — GGG-8, SPEC §9).
 - **Тесты:** Vitest (unit и API), Playwright (E2E, mobile + desktop; запускается в GitHub Actions против preview-деплоя PR).
 - **CI/CD:** GitHub Actions + Railway (staging и PR Preview Environments).
 - **Время:** интерфейс `Clock` + симулятор времени и исходов на staging/preview.
