@@ -37,9 +37,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
+      - name: Apply migrations on clean DB
+        run: pnpm db:migrate:deploy
+      - name: Create shadow DB
+        run: PGPASSWORD=ci psql -h localhost -U ci -d kiskis_ci -c 'CREATE DATABASE kiskis_shadow'
+      - name: Check migrations/schema drift
+        run: >-
+          pnpm exec prisma migrate diff
+          --from-migrations prisma/migrations
+          --to-schema-datamodel prisma/schema.prisma
+          --shadow-database-url postgresql://ci:ci@localhost:5432/kiskis_shadow
+          --exit-code
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
-      - name: Apply migrations on clean DB
-        run: pnpm db:migrate:deploy
