@@ -1,5 +1,6 @@
 import { ZodError, type ZodType, type ZodTypeDef } from 'zod';
 import { Prisma } from '@kiskis/db';
+import { EngineError, ProviderError } from '@kiskis/engine';
 import { ApiError, errorResponse } from '@kiskis/shared';
 import { getDeps, type Deps } from './deps';
 
@@ -25,6 +26,14 @@ export function api(fn: (c: ApiContext) => Promise<Response>) {
 
 export function toErrorResponse(e: unknown): Response {
   if (e instanceof ApiError) return errorResponse(e.code, e.message);
+  if (e instanceof EngineError) return errorResponse(e.code, e.message);
+  if (e instanceof ProviderError) {
+    // Нет кода в таблице контракта (запрос Architect): отдаём 502, чтобы не маскировать сбой провайдера под 500.
+    return Response.json(
+      { error: { code: 'PROVIDER_ERROR', message: 'Sports provider request failed' } },
+      { status: 502 },
+    );
+  }
   if (e instanceof ZodError) {
     return errorResponse(
       'VALIDATION_ERROR',
