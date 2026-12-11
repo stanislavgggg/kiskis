@@ -187,6 +187,31 @@ describe.skipIf(!hasDb)('admin: uploads/logo', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it('chunked без Content-Length: тело больше лимита → 400 VALIDATION_ERROR, поток обрывается (BE-22)', async () => {
+    let sent = 0;
+    const chunk = new Uint8Array(32 * 1024);
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        sent += chunk.byteLength;
+        c.enqueue(chunk);
+        if (sent > 100 * LOGO_UPLOAD.maxBytes) c.close(); // страховка: без лимита тест не зависнет
+      },
+    });
+    const req = new Request('http://localhost/api/admin/uploads/logo', {
+      method: 'POST',
+      headers: { 'x-test-user': admin, 'content-type': 'multipart/form-data; boundary=x' },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    expect(req.headers.get('content-length')).toBeNull();
+    await expectError(
+      await logo.POST(req, { params: Promise.resolve({}) }),
+      400,
+      'VALIDATION_ERROR',
+    );
+    expect(sent).toBeLessThan(LOGO_UPLOAD.maxBytes + 64 * 1024 + 1024 * 1024);
+  });
+
   it.each([
     ['image/png', PNG, 'png'],
     ['image/jpeg', JPEG, 'jpg'],

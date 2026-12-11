@@ -28,11 +28,7 @@ export function toErrorResponse(e: unknown): Response {
   if (e instanceof ApiError) return errorResponse(e.code, e.message);
   if (e instanceof EngineError) return errorResponse(e.code, e.message);
   if (e instanceof ProviderError) {
-    // Нет кода в таблице контракта (запрос Architect): отдаём 502, чтобы не маскировать сбой провайдера под 500.
-    return Response.json(
-      { error: { code: 'PROVIDER_ERROR', message: 'Sports provider request failed' } },
-      { status: 502 },
-    );
+    return errorResponse('PROVIDER_ERROR', 'Sports provider request failed');
   }
   if (e instanceof ZodError) {
     return errorResponse(
@@ -44,10 +40,7 @@ export function toErrorResponse(e: unknown): Response {
     return errorResponse('NOT_FOUND', 'Not found');
   }
   console.error('[api] unhandled error', e);
-  return Response.json(
-    { error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } },
-    { status: 500 },
-  );
+  return errorResponse('INTERNAL_ERROR', 'Internal server error');
 }
 
 export async function parseBody<T>(
