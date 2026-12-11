@@ -82,6 +82,15 @@ export const NO_TG = !TG_TOKEN;
 export const NO_TG_REASON =
   'E2E_TELEGRAM_BOT_TOKEN не задан: регистрация нового игрока возможна только через Telegram Login (email требует SMTP)';
 
+/**
+ * Сценарии с новой регистрацией без E2E_TELEGRAM_BOT_TOKEN НЕ скипаются молча: `test.skip` + аннотация
+ * `blocked-by-env` (видна в HTML-отчёте и junit), а CI печатает ::warning:: (см. e2e.yml).
+ * Аннотация вешается только когда токена нет — зелёный прогон с токеном её не содержит.
+ */
+export const BLOCKED_BY_ENV: { type: string; description: string }[] = NO_TG
+  ? [{ type: 'blocked-by-env', description: NO_TG_REASON }]
+  : [];
+
 /** Нет ли на экране сырых ключей next-intl (`namespace.key`). */
 const RAW_KEY =
   /\b(?:common|nav|status|errors|predict|tournaments?|leaderboard|rules|profile|admin|auth|sport|legal)\.[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*\b/;

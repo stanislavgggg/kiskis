@@ -1,4 +1,4 @@
-import { test, expect, NO_TG, NO_TG_REASON, en } from '../support/fixtures';
+import { test, expect, NO_TG, NO_TG_REASON, BLOCKED_BY_ENV, en } from '../support/fixtures';
 import {
   addMatchToRound,
   api,
@@ -22,7 +22,7 @@ const pickInCard = async (
   await page.getByTestId('match-card').nth(card).locator('label', { hasText: label }).click();
 };
 
-test.describe('E2E-01 новый игрок по трекинг-ссылке', () => {
+test.describe('E2E-01 новый игрок по трекинг-ссылке', { annotation: BLOCKED_BY_ENV }, () => {
   test.skip(NO_TG, NO_TG_REASON);
   test('клик → регистрация → вступление → прогноз; clicks/registrations растут на 1', async ({
     page,
@@ -105,7 +105,7 @@ test.describe('E2E-02 симуляция: прошёл раунд, затем в
   });
 });
 
-test.describe('E2E-05 квалификация', () => {
+test.describe('E2E-05 квалификация', { annotation: BLOCKED_BY_ENV }, () => {
   test.skip(NO_TG, NO_TG_REASON);
   test('qualifiedAt — только на 2-м прогнозе; смена прогноза не квалифицирует', async ({
     page,
@@ -145,7 +145,7 @@ test.describe('E2E-05 квалификация', () => {
   });
 });
 
-test.describe('E2E-06 сквозной путь трекинг-ссылки', () => {
+test.describe('E2E-06 сквозной путь трекинг-ссылки', { annotation: BLOCKED_BY_ENV }, () => {
   test.skip(NO_TG, NO_TG_REASON);
   test('повторный клик не удваивает clicks; регистрация и 2 прогноза → qualifiedCount +1', async ({
     page,
