@@ -16,7 +16,7 @@ describe('apiErrors messages', () => {
 });
 
 describe('apiFetch', () => {
-  it('маппит error.code контракта и отдаёт серверное время из Date', async () => {
+  it('маппит error.code контракта и маппит error.code', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -38,14 +38,14 @@ describe('apiFetch', () => {
   });
 
   it('ответ не по схеме → UNKNOWN; успешный разбор + serverNow', async () => {
-    const date = 'Wed, 11 Dec 2026 12:00:00 GMT';
+    const now = '2026-12-11T12:00:00.000Z';
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(new Response('{"a":1}', { status: 200, headers: { date } })),
+      vi.fn().mockResolvedValue(new Response('{"a":1}', { status: 200, headers: { 'x-server-now': now } })),
     );
     const ok = await apiFetch('/x', z.object({ a: z.number() }));
     expect(ok.data.a).toBe(1);
-    expect(ok.serverNow).toBe(Date.parse(date));
+    expect(ok.serverNow).toBe(Date.parse(now));
     await expect(apiFetch('/x', z.object({ a: z.string() }))).rejects.toMatchObject({
       code: 'UNKNOWN',
     });
@@ -66,17 +66,13 @@ describe('apiFetch', () => {
 describe('parseServerNow', () => {
   const iso = '2026-12-11T12:00:00.000Z';
   const date = 'Wed, 11 Dec 2026 10:00:00 GMT';
-  it('X-Server-Now имеет приоритет над Date', () => {
-    const h = new Headers({ 'x-server-now': iso, date });
-    expect(parseServerNow(h)).toBe(Date.parse(iso));
+  it('валидный X-Server-Now → ms (Date игнорируется)', () => {
+    expect(parseServerNow(new Headers({ 'x-server-now': iso, date }))).toBe(Date.parse(iso));
   });
-  it('нет X-Server-Now → fallback на Date', () => {
-    expect(parseServerNow(new Headers({ date }))).toBe(Date.parse(date));
+  it('нет X-Server-Now → null даже при наличии Date', () => {
+    expect(parseServerNow(new Headers({ date }))).toBeNull();
   });
-  it('невалидный X-Server-Now → fallback на Date', () => {
-    expect(parseServerNow(new Headers({ 'x-server-now': 'nope', date }))).toBe(Date.parse(date));
-  });
-  it('ничего нет → null', () => {
-    expect(parseServerNow(new Headers())).toBeNull();
+  it('невалидный X-Server-Now → null даже при наличии Date', () => {
+    expect(parseServerNow(new Headers({ 'x-server-now': 'nope', date }))).toBeNull();
   });
 });
