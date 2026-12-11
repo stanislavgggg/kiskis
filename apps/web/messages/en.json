@@ -60,6 +60,8 @@
     "skillScoreHint": "Used only as a tiebreaker.",
     "skillScoreHome": "{team} goals",
     "skillScoreAway": "{team} goals",
+    "skillPointsHome": "{team} points",
+    "skillPointsAway": "{team} points",
     "skillScoreInvalid": "Enter whole numbers from 0 to 999.",
     "skillScoreBasketballTie": "Basketball games can't end level. Use different scores.",
     "nothingToSave": "Choose at least one pick first.",
