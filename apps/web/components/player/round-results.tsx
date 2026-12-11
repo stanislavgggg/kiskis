@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { TeamLogo } from './team-logo';
 import { CheckCircle2, MinusCircle, XCircle } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import type { MyEntry, PublicRound } from './types';
@@ -36,7 +37,10 @@ export function RoundResults({ round, entry }: { round: PublicRound; entry: MyEn
               data-outcome={outcome}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 flex-1 truncate">{m.home}</span>
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  <TeamLogo name={m.home} url={m.homeLogoUrl} />
+                  <span className="truncate">{m.home}</span>
+                </span>
                 <span className="font-mono tabular-nums" data-testid="result-score">
                   {cancelled
                     ? t('cancelled')
@@ -44,7 +48,10 @@ export function RoundResults({ round, entry }: { round: PublicRound; entry: MyEn
                       ? t('finalScore', { home: m.homeScore, away: m.awayScore })
                       : '–'}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-right">{m.away}</span>
+                <span className="flex min-w-0 flex-1 items-center justify-end gap-2 text-right">
+                  <span className="truncate">{m.away}</span>
+                  <TeamLogo name={m.away} url={m.awayLogoUrl} />
+                </span>
               </div>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>
