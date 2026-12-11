@@ -33,6 +33,36 @@ jobs:
         run: |
           case "$QA_BASE_URL" in
             *web-production-*) echo "production is not a target"; exit 1;; esac
+      - name: Диагностика админской сессии (без печати секретов)
+        working-directory: apps/web
+        run: |
+          node --input-type=module -e '
+            import { encode } from "next-auth/jwt";
+            const base = process.env.QA_BASE_URL.replace(/\/$/, "");
+            const secret = process.env.QA_AUTH_SECRET ?? "";
+            const uid = process.env.QA_ADMIN_USER_ID ?? "";
+            console.log("secret: set=" + (secret.length > 0) + " length=" + secret.length +
+              " edgeWhitespace=" + (secret !== secret.trim()) + " hasNewline=" + /[\r\n]/.test(secret));
+            console.log("adminUserId: set=" + (uid.length > 0) + " length=" + uid.length + " edgeWhitespace=" + (uid !== uid.trim()));
+            const csrf = await fetch(base + "/api/auth/csrf");
+            const names = (csrf.headers.getSetCookie?.() ?? []).map((c) => c.split("=")[0]);
+            console.log("csrf ->", csrf.status, "set-cookie names:", names.join(","));
+            const name = base.startsWith("https://") ? "__Secure-authjs.session-token" : "authjs.session-token";
+            const variants = { raw: secret, trimmed: secret.trim() };
+            for (const [label, sec] of Object.entries(variants)) {
+              const token = await encode({ token: { sub: uid.trim() }, secret: sec, salt: name, maxAge: 600 });
+              const h = { cookie: name + "=" + token };
+              const s = await fetch(base + "/api/auth/session", { headers: h });
+              const sj = await s.json().catch(() => null);
+              const me = await fetch(base + "/api/me", { headers: h });
+              const mj = await me.json().catch(() => null);
+              console.log("[" + label + "] /api/auth/session ->", s.status,
+                "nonEmpty=" + (!!sj && Object.keys(sj).length > 0),
+                "userIdMatches=" + (sj?.user?.id === uid.trim()));
+              console.log("[" + label + "] /api/me ->", me.status, "role=" + (mj?.role ?? mj?.user?.role ?? "n/a"),
+                "errorCode=" + (mj?.error?.code ?? "none"));
+            }
+          '
       - name: BE-01…BE-32 (apps/web/tests/api)
         run: pnpm --filter @kiskis/web test:api
       - name: simulator/clock/reset
