@@ -1,6 +1,6 @@
 # docs/DESIGN.md — дизайн-система LastPick
 
-Владелец: UI/UX Designer. Источники: `AGENTS.md`, `SPEC.md` §3, §4, §7. Артефакты: `design/tokens.json`, `design/tailwind-preset.ts`, `design/logo-wordmark.svg`, `design/screens/*.md`.
+Владелец: UI/UX Designer. Источники: `AGENTS.md`, `SPEC.md` §3, §4, §7. Артефакты: `design/tokens.json`, `design/tailwind-preset.ts`, `design/logo-wordmark.svg`, `design/screens/*.md` (Match Center — `design/screens/admin-match-center.md`).
 Дизайн не меняет бизнес-логику, API и схему БД. Дизайн, тексты и название — новые, не копируют Išlikimas.
 
 ## 1. Бренд
@@ -67,7 +67,7 @@ success #5BD08A (ALIVE, PAID, LIVE), danger #FF6B66 (ELIMINATED, ошибки), 
 `base` 0–479 (проектируем здесь), `sm` 480, `md` 768, `lg` 1024, `xl` 1280. Рамка контента max 1200 px; колонка текста игрока ≤768 px.
 - **Шапка** (64 px, на линиях): логотип слева | Tournaments · Leaderboard · Rules (≥md; <md — нижний таб-бар) | справа **лаймовый «Sign in» во всю высоту шапки** (гость) или квадрат-аватар 64×64 с инициалом (залогиненный → `/profile`, активный = лайм). Красной точки «NEXT» нет. Challenges не показываем (Phase 2).
 - **Футер** на линиях: ячейка «вордмарк + «18+ Free to play. No purchases. Prizes are provided by LastPick.»» и ячейка ссылок (Rules; Support/Telegram — только если заданы `NEXT_PUBLIC_SUPPORT_URL` / `NEXT_PUBLIC_TELEGRAM_URL`).
-- Админка: <md — drawer, ≥md — боковая панель 240 px; те же токены.
+- Админка: отдельная тема `.admin-theme` («Command Deck», GGG-157): `docs/design/admin-tokens.json`, `screens/admin.md` v2; токены игрока в админке не действуют.
 
 ## 6. Компоненты shadcn/ui
 Базовые: `button, card, badge, input, label, form, select, tabs, table, dialog, alert-dialog, sheet, dropdown-menu, toast (sonner), skeleton, alert, switch, tooltip, avatar, progress, separator, pagination` — все с radius 0 и токенами §2 автоматически.
@@ -125,6 +125,7 @@ success #5BD08A (ALIVE, PAID, LIVE), danger #FF6B66 (ELIMINATED, ошибки), 
 | `admin.dashboard` | `title`, `totalUsers`, `activeTournaments`, `todaysFixtures`, `pendingResults`, `errorTitle`, `emptyHint` |
 | `admin.tournaments` | `title`, `new`, `edit`, `name`, `slug`, `sport`, `prizePool`, `startAt`, `endAt`, `status`, `rounds`, `addRound`, `roundIndex`, `lockAt`, `matchesInRound`, `maxFiveMatches`, `postpone`, `needsDecision`, `delete`, `deleteOnlyDraft`, `transition`, `emptyTitle` |
 | `admin.matches` | `title`, `import`, `newManual`, `league`, `team1`, `team2`, `startDateTime`, `logo`, `uploadLogo`, `logoRules`, `source`, `sourceApi`, `sourceManual`, `cancel`, `cancelConfirm`, `override`, `overrideWinner`, `homeScore`, `awayScore`, `drawUnavailable`, `overriddenBy`, `unassigned`, `emptyTitle`, `syncNote` |
+| `admin.matchCenter` | Match Center (GGG-119, `screens/admin-match-center.md`): `tabs`, `quota`, `filters`, `view`, `table`, `bulk`, `competitions`, `catalog`, `attention`, `card`, `actions`, `builder`, `errors` |
 | `admin.users` | `title`, `email`, `wallet`, `lastIp`, `deviceHash`, `multiAccount`, `multiAccountHint`, `ban`, `unban`, `banConfirm`, `unbanConfirm`, `banned`, `emptyTitle` |
 | `admin.payouts` | `title`, `email`, `wallet`, `amount`, `status`, `markPaid`, `markPaidConfirm`, `alreadyPaid`, `bannedBlock`, `paidAt`, `emptyTitle`, `manualNote` |
 | `admin.tracking` | `title`, `new`, `campaign`, `url`, `copyUrl`, `uniqueClicks`, `registrations`, `qualified`, `qualifiedHint`, `funnel`, `emptyTitle` |

@@ -1,0 +1,62 @@
+{
+ "$comment": "Токены админки «Command Deck» (GGG-157). Действуют ТОЛЬКО внутри обёртки .admin-theme (apps/web/components/layout/admin-shell.tsx); стиль игрока (tokens.json) не меняется. Значения продублированы в apps/web/app/globals.css (.admin-theme) и tailwind-пресетах.",
+ "theme": "одна тема: тёмная нейтрально-холодная, высокий контраст (WCAG AA ≥ 4.5:1 для текста, ≥ 3:1 для границ полей)",
+ "color": {
+  "bg": "#0F1216",
+  "surface": "#161A20",
+  "raised": "#1D222A",
+  "hover": "#232932",
+  "selected": "#1F2A14",
+  "line": "#2A313B",
+  "lineStrong": "#3A4350",
+  "control": "#6B7684",
+  "text": "#E8EBF0",
+  "muted": "#9BA5B3",
+  "accent": "#C7F849",
+  "accentHover": "#B3E233",
+  "onAccent": "#0F1216",
+  "focus": "#C7F849"
+ },
+ "status": {
+  "$comment": "Цвет — вторичный носитель: всегда иконка + текстовая метка",
+  "live": { "color": "#5BD08A", "icon": "dot-pulse-free", "label": "Live" },
+  "awaitingResult": { "color": "#E8B04B", "icon": "clock", "label": "Awaiting result" },
+  "attention": { "color": "#FF9F5A", "icon": "alert-triangle", "label": "Needs attention" },
+  "cancelled": { "color": "#9BA5B3", "icon": "ban", "label": "Cancelled" },
+  "error": { "color": "#FF6B66", "icon": "x-circle", "label": "Failed" },
+  "ok": { "color": "#5BD08A", "icon": "check", "label": "OK / Paid / Done" },
+  "info": { "color": "#8EB4E3", "icon": "info", "label": "Info" }
+ },
+ "font": {
+  "sans": "Inter (тот же --font-sans, ось opsz не нужна: font-optical-sizing:auto, font-feature-settings: 'tnum','cv11' off 'ss03' off); запасной system-ui",
+  "mono": "ui-monospace — ID, IP, кошельки, коды, время UTC в диффах",
+  "numbers": "tabular-nums везде в таблицах"
+ },
+ "typography": {
+  "base": { "size": "14px", "lineHeight": "20px", "weight": 400 },
+  "small": { "size": "12px", "lineHeight": "16px", "weight": 400, "use": "вторичные строки, подписи, хоткеи" },
+  "th": { "size": "12px", "lineHeight": "16px", "weight": 600, "transform": "none", "tracking": "0.01em", "note": "БЕЗ uppercase и широкого трекинга (в отличие от label-data игрока)" },
+  "button": { "size": "14px", "weight": 500, "transform": "none" },
+  "h1": { "size": "20px", "lineHeight": "28px", "weight": 600 },
+  "h2": { "size": "16px", "lineHeight": "24px", "weight": 600 },
+  "kpi": { "size": "28px", "lineHeight": "32px", "weight": 600, "features": "tabular-nums" }
+ },
+ "density": {
+  "rowH": "36px (default) · 32px (compact, переключатель) · 44px (mobile card-row touch)",
+  "controlH": "32px (input/select/button desktop) · 40px (mobile)",
+  "cellPadX": "12px",
+  "pagePad": "16px (mobile) · 20px (md+)",
+  "gap": "4px-сетка; блоки 12/16/24",
+  "touchMin": "40px на <md (WCAG 2.5.8 ≥ 24px; нужные зоны ≥ 40)"
+ },
+ "radius": { "sm": "3px", "md": "4px", "lg": "6px", "note": "в админке скругления 3–6px; у игрока по-прежнему 0" },
+ "shadow": { "popover": "0 4px 16px rgb(0 0 0 / 0.45)", "panel": "none", "note": "тени только у всплывающих слоёв; панели — линиями" },
+ "layout": {
+  "sidebarW": "232px (развёрнут) · 56px (свёрнут, только иконки)",
+  "topbarH": "48px",
+  "detailPanelW": "480px (≥xl, ресайз 400–640) · полноэкранный Sheet (<lg)",
+  "contentMax": "нет (таблицы тянутся на всю ширину; текстовые формы ≤ 640px)"
+ },
+ "zIndex": { "content": 0, "stickyHead": 10, "bulkBar": 30, "topbar": 40, "popover": 50, "modal": 60, "toast": 70 },
+ "motion": "120ms ease-out, только opacity/transform; prefers-reduced-motion — без анимаций"
+}

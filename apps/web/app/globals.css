@@ -34,6 +34,9 @@
     --input: 0 0% 45.1%; /* #737373 — граница полей, ≥3:1 (WCAG 1.4.11) */
     --ring: 76.8 92.6% 62.9%;
     --radius: 0px;
+    --radius-sm: 0px;
+    --radius-md: 0px;
+    --radius-lg: 0px;
   }
   * {
     @apply border-line;
@@ -61,5 +64,75 @@
   /* Крупные числа (счёт, таймер, номера шагов, призы). */
   .num-display {
     @apply font-bold leading-none tabular-nums;
+  }
+}
+
+/*
+ * Админка «Command Deck» (GGG-157, docs/design/admin-tokens.json): отдельная тема, действует ТОЛЬКО внутри
+ * обёртки .admin-theme (AdminShell). Переопределяет те же shadcn-переменные, поэтому ui-примитивы работают без форков.
+ * Одна тема: холодный тёмный нейтраль, высокий контраст, плотность 14px / строки 36px, скругления 3–6px.
+ */
+@layer base {
+  .admin-theme {
+    --background: 214 20% 7.8%; /* #0F1216 */
+    --foreground: 218 20% 93%; /* #E8EBF0 */
+    --card: 216 18% 11%; /* #161A20 */
+    --card-foreground: 218 20% 93%;
+    --popover: 216 17% 14%; /* #1D222A */
+    --popover-foreground: 218 20% 93%;
+    --primary: 76.8 92.6% 62.9%; /* лайм — только основная кнопка/выбранное */
+    --primary-hover: 74 74% 55%; /* #B3E233 */
+    --primary-foreground: 214 20% 7.8%;
+    --secondary: 216 17% 14%;
+    --secondary-foreground: 218 20% 93%;
+    --muted: 216 17% 14%;
+    --muted-foreground: 216 14% 65%; /* #9BA5B3, ≥7:1 на фоне */
+    --accent: 216 17% 17%; /* #232932 — hover строки */
+    --accent-foreground: 218 20% 93%;
+    --olive: 216 17% 17%; /* алиас hover: в админке нейтральный, не оливковый */
+    --destructive: 2 100% 70%;
+    --destructive-foreground: 214 20% 7.8%;
+    --success: 144.1 55.5% 58.6%;
+    --warning: 38.6 77.3% 60.2%;
+    --info: 213.2 60.3% 72.4%;
+    --attention: 24 100% 67%; /* #FF9F5A */
+    --selected: 84 35% 12%; /* #1F2A14 — выбранная строка */
+    --line: 215 17% 20%; /* #2A313B */
+    --line-strong: 215 14% 28%; /* #3A4350 */
+    --input: 214 11% 46%; /* #6B7684, ≥3:1 */
+    --ring: 76.8 92.6% 62.9%;
+    --radius-sm: 3px;
+    --radius-md: 4px;
+    --radius-lg: 6px;
+    --admin-row-h: 36px;
+    --admin-control-h: 32px;
+    --admin-sidebar-w: 232px;
+    --admin-topbar-h: 48px;
+    --admin-detail-w: 480px;
+    font-size: 14px;
+    line-height: 20px;
+    font-feature-settings:
+      'tnum',
+      'cv11' 0,
+      'ss03' 0;
+    font-optical-sizing: none;
+  }
+  .admin-theme[data-density='compact'] {
+    --admin-row-h: 32px;
+  }
+  @media (max-width: 767px) {
+    .admin-theme {
+      --admin-control-h: 40px;
+    }
+  }
+}
+
+@layer components {
+  /* Заголовок колонки таблицы админки: 12/600, без uppercase (в отличие от .label-data игрока). */
+  .admin-theme .th-admin {
+    @apply text-xs font-semibold tracking-[0.01em] text-muted-foreground;
+  }
+  .admin-theme .popover-shadow {
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.45);
   }
 }
