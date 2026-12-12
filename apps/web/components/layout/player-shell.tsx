@@ -46,7 +46,8 @@ export async function PlayerShell({
       <header className="sticky top-0 z-40 border-b bg-background">
         <div className="mx-auto flex h-16 w-full max-w-[1200px] items-stretch border-x">
           <Link
-            href="/tournaments"
+            href="/"
+            data-testid="header-logo"
             aria-label={t('common.appName')}
             className="flex items-center border-r px-4 hover:bg-olive md:px-6"
           >
