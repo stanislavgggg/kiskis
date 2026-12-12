@@ -3,6 +3,8 @@
 // Поля, помеченные "Day 0", — дополнения к чертежу, подтверждённые Owner (docs/SPEC.md §8).
 // GGG-8: решения CTO по SPEC §9 (docs/SPEC.md §9) + таблицы Auth.js v5 (@auth/prisma-adapter).
 // GGG-117: Match Center (SPEC §10) — Competition, снимок провайдера у Match, MatchSyncLog, ProviderUsage.
+// GGG-165 (Phase 2, GGG-51; SPEC §12): журнал очков PointLedgerEntry, сезоны Season/SeasonPrize,
+// сигналы антифрода AccountSignal, удержание выплаты (Payout.hold*), выплаты приза сезона.
 
 generator client {
   provider = "prisma-client-js"
@@ -89,6 +91,42 @@ enum PayoutStatus {
   PAID
 }
 
+// GGG-165 (SPEC §12.4): за что выплата — приз турнира или приз месячного сезона.
+enum PayoutKind {
+  TOURNAMENT
+  SEASON
+}
+
+// GGG-165 (SPEC §12.5): почему выплата на удержании. CLUSTER — система (аккаунт в кластере),
+// MANUAL — админ. Удержание снимает только админ (release-hold).
+enum PayoutHoldReason {
+  CLUSTER
+  MANUAL
+}
+
+// GGG-165 (SPEC §12.1–12.2): причина записи журнала очков. Суммы — конфиг POINTS_RULES (packages/shared).
+enum PointReason {
+  ROUND_SURVIVED // участие прошло рассчитанный раунд (угадало все не отменённые матчи)
+  EXACT_SKILL_SCORE // точный skillScore на учитываемом завершённом матче рассчитанного раунда
+  TOURNAMENT_WIN // участие стало WINNER
+  ADMIN_ADJUSTMENT // ручная корректировка админом (± , с причиной и AdminAuditLog)
+}
+
+// GGG-165: к чему относится начисление (источник). ROUND — Round.id, TOURNAMENT — Tournament.id,
+// ADMIN — requestId корректировки (uuid клиента).
+enum PointSourceType {
+  ROUND
+  TOURNAMENT
+  ADMIN
+}
+
+// GGG-165 (SPEC §12.5): вид сигнала антифрода.
+enum SignalKind {
+  IP
+  DEVICE
+  WALLET
+}
+
 enum TournamentStatus {
   DRAFT
   OPEN
@@ -130,6 +168,12 @@ model User {
   entries      Entry[]
   payouts      Payout[]
   adminActions AdminAuditLog[]
+
+  // GGG-165 (SPEC §12)
+  pointEntries     PointLedgerEntry[] @relation("PointLedgerUser")
+  pointAdjustments PointLedgerEntry[] @relation("PointLedgerActor")
+  signals          AccountSignal[]
+  seasonPrizes     SeasonPrize[]
 
   @@index([lastIp])
   @@index([deviceHash])
@@ -309,17 +353,112 @@ model Prediction {
 model Payout {
   id            String       @id @default(cuid())
   userId        String
-  tournamentId  String
+  kind          PayoutKind   @default(TOURNAMENT) // GGG-165: приз турнира или сезона
+  tournamentId  String? // GGG-165: nullable — заполнено ровно у kind = TOURNAMENT (CHECK в миграции)
+  seasonId      String? // GGG-165: "YYYY-MM" — заполнено ровно у kind = SEASON (CHECK в миграции)
   walletAddress String // снимок кошелька на момент создания выплаты
-  amount        Decimal      @db.Decimal(18, 2) // GGG-8 (SPEC §9 п.2): floor(prizePool / число WINNER, 2 знака); актив — из конфига packages/shared, не из БД
+  amount        Decimal      @db.Decimal(18, 2) // GGG-8 (SPEC §9 п.2): floor(prizePool / число WINNER, 2 знака); у SEASON — SeasonPrize.amount; актив — из конфига packages/shared, не из БД
   status        PayoutStatus @default(PENDING)
   createdAt     DateTime     @default(now())
   paidAt        DateTime?
 
-  user       User       @relation(fields: [userId], references: [id], onDelete: Restrict)
-  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  // GGG-165 (SPEC §12.5): удержание. На удержании = heldAt != null && holdReleasedAt == null.
+  // Отметить PAID выплату на удержании нельзя (409 PAYOUT_ON_HOLD; CHECK Payout_paid_not_on_hold_check в миграции).
+  // Автоматических банов нет.
+  heldAt           DateTime? // Clock.now() постановки на удержание (система или админ)
+  holdReason       PayoutHoldReason?
+  holdNote         String? // причина ручного удержания / снятия (текст админа, до 500)
+  holdReleasedAt   DateTime? // Clock.now() снятия удержания админом; после снятия CLUSTER автоматически не возвращается
+  holdReleasedById String? // User.id админа, снявшего удержание
 
-  @@unique([userId, tournamentId])
+  user       User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tournament Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  season     Season?     @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, tournamentId]) // NULL не конфликтует: призы сезонов ограничены своим unique
+  @@unique([userId, seasonId])
+  @@index([status, heldAt])
+}
+
+// ---- GGG-165 (Phase 2, GGG-51; SPEC §12): экономика очков и антифрод ----
+
+// Журнал очков: только дополняется. В БД — триггеры append-only (UPDATE/DELETE/TRUNCATE → ошибка LP001; исключение —
+// seed симулятора с SET LOCAL kiskis.ledger_maintenance = 'on'), CHECK-и формы записи и запрет вставки в подведённый
+// сезон (LP002) — см. миграцию 20261214000000_points_economy_ggg165.
+// Баланс = SUM(amount) по userId; очки сезона = SUM(amount) по (userId, seasonId).
+// Идемпотентность (SPEC §12.1): начисление — «слот» awardKey с целевой суммой из POINTS_RULES; запись
+// добавляется только если текущая сумма слота ≠ целевой (delta), idempotencyKey = "<awardKey>#<n>",
+// n = число записей слота + 1. Повторный расчёт ничего не добавляет; пересчёт раунда добавляет
+// корректирующую запись (может быть отрицательной), прошлые записи не меняются.
+model PointLedgerEntry {
+  id             String          @id @default(cuid())
+  userId         String
+  amount         Int // ≠ 0; знак — начисление (+) или списание/сторно (−)
+  reason         PointReason
+  sourceType     PointSourceType
+  sourceId       String // Round.id | Tournament.id | requestId (ADMIN)
+  subjectId      String? // Entry.id (ROUND_SURVIVED, TOURNAMENT_WIN) | Prediction.id (EXACT_SKILL_SCORE) | null (ADMIN)
+  awardKey       String // слот: "<reason>:<sourceId>:<subjectId>" | "ADMIN_ADJUSTMENT:<userId>:<requestId>" (функции packages/shared)
+  idempotencyKey String          @unique // "<awardKey>#<n>", n ≥ 1
+  seasonId       String // "YYYY-MM" — UTC-месяц Clock.now() в момент записи (закрытый месяц не меняется)
+  actorId        String? // User.id админа — только ADMIN_ADJUSTMENT
+  note           String? // причина ручной корректировки (3–500 символов) — только ADMIN_ADJUSTMENT
+  createdAt      DateTime        @default(now()) // Clock.now()
+
+  user  User  @relation("PointLedgerUser", fields: [userId], references: [id], onDelete: Restrict)
+  actor User? @relation("PointLedgerActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([seasonId, userId])
+  @@index([sourceType, sourceId])
+  @@index([awardKey])
+}
+
+// Сезон = календарный UTC-месяц, id "YYYY-MM". Активный сезон и список прошлых вычисляются по Clock и журналу;
+// строка появляется только при подведении итогов админом (finalize) — фиксирует, что призы назначены.
+model Season {
+  id            String   @id // "YYYY-MM"
+  finalizedAt   DateTime // Clock.now()
+  finalizedById String // User.id админа
+
+  prizes  SeasonPrize[]
+  payouts Payout[]
+}
+
+// Призовое место сезона, зафиксированное при finalize (места и суммы — конфиг SEASON_PRIZES, packages/shared).
+// Выплата создаётся сразу (если есть кошелёк) или при первом указании кошелька; только вручную через Payouts Queue.
+model SeasonPrize {
+  id        String   @id @default(cuid())
+  seasonId  String
+  place     Int // 1..N
+  userId    String
+  points    Int // очки сезона на момент finalize
+  amount    Decimal  @db.Decimal(18, 2) // из SEASON_PRIZES; актив — PRIZE_ASSET (USDT) из конфига
+  createdAt DateTime @default(now())
+
+  season Season @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([seasonId, place])
+  @@unique([seasonId, userId])
+}
+
+// Сигналы антифрода (SPEC §12.5): какие IP, устройства (x-device-id) и кошельки видели у аккаунта.
+// Кластер аккаунтов вычисляется на лету (связность по общему value одного kind), в БД не хранится.
+// value: IP — строка как lastIp; DEVICE — хеш x-device-id (как User.deviceHash, только из x-device-id);
+// WALLET — нормализованный адрес (EVM — lower-case). В meta AdminAuditLog не пишется.
+model AccountSignal {
+  id          String     @id @default(cuid())
+  userId      String
+  kind        SignalKind
+  value       String
+  firstSeenAt DateTime // Clock.now()
+  lastSeenAt  DateTime // Clock.now(); обновляется не чаще раза в SIGNAL_TOUCH_MINUTES
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, value])
+  @@index([kind, value])
 }
 
 model TrackingLink {
@@ -379,13 +518,18 @@ enum AdminAction {
   MATCH_RESYNC
   // GGG-164: удаление раунда черновика в мастере турнира (API_CONTRACT §6)
   ROUND_DELETE
+  // GGG-165: экономика очков и антифрод (API_CONTRACT §6 «Очки, сезоны и антифрод»)
+  POINTS_ADJUST
+  PAYOUT_HOLD
+  PAYOUT_HOLD_RELEASE
+  SEASON_FINALIZE
 }
 
 model AdminAuditLog {
   id         String      @id @default(cuid())
   actorId    String // User.id админа
   action     AdminAction
-  entityType String // "Match" | "Round" | "Tournament" | "User" | "Payout" | "TrackingLink" | "Competition" (Zod enum в packages/shared)
+  entityType String // "Match" | "Round" | "Tournament" | "User" | "Payout" | "TrackingLink" | "Competition" | "Season" (Zod enum в packages/shared)
   entityId   String
   meta       Json? // до/после изменённых полей; Zod-схема на каждый action в packages/shared (не конфиг); без email/walletAddress/lastIp/deviceHash
   createdAt  DateTime    @default(now())

@@ -44,9 +44,14 @@ it('имена очереди и задач', () => {
 
 describe.skipIf(!hasDb)('worker tick / sync', () => {
   beforeEach(async () => {
-    await db.$executeRawUnsafe(
-      'TRUNCATE "AdminAuditLog","Prediction","Payout","Entry","Match","Round","Tournament","User" RESTART IDENTITY CASCADE',
-    );
+    // GGG-165: журнал очков защищён триггером append-only (LP001); TRUNCATE ... CASCADE от User задевает его,
+    // поэтому сброс тестовой БД — в транзакции с SET LOCAL kiskis.ledger_maintenance = 'on' (как seed симулятора).
+    await db.$transaction([
+      db.$executeRawUnsafe("SET LOCAL kiskis.ledger_maintenance = 'on'"),
+      db.$executeRawUnsafe(
+        'TRUNCATE "AdminAuditLog","Prediction","Payout","Entry","Match","Round","Tournament","User" RESTART IDENTITY CASCADE',
+      ),
+    ]);
   });
   afterAll(() => db.$disconnect());
 
