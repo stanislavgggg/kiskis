@@ -28,7 +28,7 @@
 
 ### 2. Hero — с реальными фактами
 - Ячейка A: H1 «Pick. Survive. Win.» (clamp 44→90), body 20/30 muted, лайм-CTA «Go to tournaments» + secondary «How it works».
-- Ячейка B: 3 числа-факта 2×: `players` (всего игроков, в живых турнирах), `prizePool` (суммарный призовой пул, USDT), `matchesToday` (матчей сегодня). `tabular-nums`, крупные 72/72 лаймовые числа, подпись `label-data`. Если значение 0/нет данных — подставляется иная метрика (`tournamentsLive`), никаких «0 players».
+- Ячейка B: 3 числа-факта 2×: `alivePlayers`, `prizePool` (сумма активных, USDT), `activeTournaments`. `tabular-nums`, крупные 72/72 лаймовые числа, подпись `label-data`. Если значение 0/нет данных — подставляется иная метрика (`tournamentsLive`), никаких «0 players».
 - Фон hero: монохромное фото `football-match.webp` в ячейке B за числами с затемнением `#0E0E0E` 70 % (контраст чисел ≥ 7:1). `priority`, `sizes="(min-width:768px) 50vw, 100vw"`. На mobile фото уходит под ячейку A как тонкая полоса 160 px либо скрывается ≤479.
 - Состояния: loading — числа skeleton по форме (hero-текст рендерится сразу); error — числа скрыты, ячейка B остаётся с фото; empty — см. выше.
 
@@ -88,23 +88,23 @@
 | offline | `OfflineBanner`; таймеры по серверному смещению |
 | reduced motion | ticker статичен; без анимаций счёта |
 
-## Данные по секциям (вход для Architect — публичные эндпоинты, без auth)
-| Секция | Нужные данные |
-|---|---|
-| Ticker | список ≤8 матчей активных турниров: `matchId`, `tournamentId`, `sport`, `status` (live/scheduled), `homeTeam{name,logoUrl?}`, `awayTeam{…}`, `score{home,away}` (live), `minute?`, `city?`, `startsAt` |
-| Hero facts | `playersAlive` (суммарно по RUNNING), `prizePoolTotal` (USDT), `matchesToday`, `tournamentsLive` |
-| Next deadline | ближайший открытый `lockAt`: `tournamentId`, `tournamentName`, `roundNumber`, матч (`homeTeam`, `awayTeam`, `city`, `startsAt`), `lockAt`, `serverNow` (для смещения); для залогиненного — `myPick?` и `isEliminated` (может быть отдельным запросом с auth) |
-| Live tournaments | как сейчас: `id`, `name`, `sport`, `startsAt`, `status`, `playersAlive`, `prizePool`, `lockAt`/следующий дедлайн, `joined?`, `eliminated?` |
-| Latest results | 6 последних завершённых матчей: `matchId`, `tournamentId`, `sport`, `city`, `finishedAt`/`startsAt`, команды (+лого), `score`, `winner` (home/away/draw), `playersEliminated` (кол-во выбывших на матче; nullable) |
-| How it works | статика (i18n) |
-| Top 3 | `tournamentId`, `tournamentName`, топ-3 `{rank, displayName (маскированный), skillScore, status alive/out}` |
-| Prizes/Trust/FAQ | `prizePoolTotal` (из hero facts), остальное статика (i18n) |
-| Final CTA | сессия (гость/игрок) + флаг наличия открытого дедлайна (из блока Next deadline) |
+## Данные по секциям (сверено с API_CONTRACT §4.1, PR #52, GGG-148; всё публично, без входа)
+| Секция | Эндпоинт | Что используем в макете |
+|---|---|---|
+| Ticker | `GET /api/public/matches/upcoming` (12) | LIVE затем SCHEDULED; команды, `homeLogoUrl/awayLogoUrl` (null → монограмма), `league`, `venue` (null → «город» опускаем, показываем только дату), `startsAt`, `status`, счёт только у LIVE (null → без счёта) |
+| Hero facts | `GET /api/public/stats` | `alivePlayers` (подпись «still in»), `prizePool` USDT (активные), `activeTournaments`; 4-й факт при нужде — `players`. Нулевое значение не показываем (заменяем другим фактом) |
+| Next deadline | `GET /api/public/next-deadline` | `tournament` (name, slug, prizePool, aliveCount/totalCount), `round` (index, `lockAt`, `postponedAt` → бейдж «Postponed»), главный матч `matches[0]`, остальные → строка «+N more matches»; `item: null` → empty |
+| Latest results | `GET /api/public/matches/results` (6) | `homeScore/awayScore`, `winner` (HOME/DRAW/AWAY → «X WINS»/«DRAW»), `playersCount`, `eliminatedCount`: **null → «Counting…»** (раунд не рассчитан), 0 → «0 players out» (норма) |
+| How it works | — | статика i18n |
+| Top 3 | `GET /api/public/leaderboard/top` | турнир + ≤3 строки: `position`, `publicName`, `roundsPassed`, `correctPicks`, `status`. **Аватаров нет — монограмма-инициалы** (круг `#2A2A2A`). Вместо `skillScore` на главной показываем `roundsPassed` и `correctPicks` |
+| Prizes/Trust | `stats.prizePool`, `stats.prizesPaid` | «paid out so far» — `prizesPaid`; остальное статика |
+| Live tournaments | **открытый вопрос** | `/api/tournaments` требует вход (GGG-126). Гостю блок нужен: просим Architect публичный список RUNNING-турниров (id/slug, name, sport, startsAt, status, aliveCount, prizePool+asset, nextLockAt). До этого гость видит блок только после входа; для гостя блок заменяется на Next deadline + CTA |
+| Final CTA | сессия | гость → «Sign in», игрок → «Make your pick» при `item != null` |
 
-Требования к данным: публичные эндпоинты кэшируются (ISR/SWR ≤30 с), лого команд опциональны, нужен `serverNow` для всех отсчётов, не отдавать email/PII (ники маскировать).
+Требования: кэш ISR/SWR ≤30 с; для отсчёта нужен серверный «сейчас» (заголовок `Date` или `serverNow` — уточнить у Architect); без PII, имена только `publicName`; `eliminatedCount` — отдельное состояние «Counting…».
 
 ## i18n-ключи (новые, `landing.*`)
-`ticker.live`, `ticker.next`, `hero.facts.{players,prize,matchesToday}`, `deadline.{title,round,makePick,changePick,closed,seePicks,out,empty}`, `countdown.{days,hours,minutes,seconds}`, `results.{title,wins,draw,playersOut,empty,all}`, `how.{step1,step2,step3}` (+Alt), `top.{title,empty,full}`, `trust.{prizes,fair,faq}`, `cta.final`. Новые ключи — только `messages/en.json`.
+`ticker.live`, `ticker.next`, `hero.facts.{alive,prize,tournaments}`, `results.counting`, `deadline.postponed`, `deadline.moreMatches`, `deadline.{title,round,makePick,changePick,closed,seePicks,out,empty}`, `countdown.{days,hours,minutes,seconds}`, `results.{title,wins,draw,playersOut,empty,all}`, `how.{step1,step2,step3}` (+Alt), `top.{title,empty,full}`, `trust.{prizes,fair,faq}`, `cta.final`. Новые ключи — только `messages/en.json`.
 
 ## Удалено / сохранено
 Остаётся удалённым из v1: пилюля «Season 1…», gold на пуле, glow, превью-карточка «Confirmed pick», скруглённые карточки, тост челленджа, счётчики LP/LVL. `hero-bg.webp` прежнего стиля не возвращается; используются только файлы из `ASSETS.md`.
