@@ -1,30 +1,24 @@
-import { enabledAuthProviders, loadAuthEnv } from '@kiskis/shared';
-import { safeCallbackPath } from '@/lib/safe-callback';
-import { SignInForm, type SignInProviders } from '@/components/player/signin-form';
+import { PlayerShell } from '@/components/layout/player-shell';
+import { SignInModal } from '@/components/player/signin-modal';
+import { signInProps } from '@/lib/signin-props';
 
 // Провайдеры зависят от env рантайма — не пререндерим на сборке.
 export const dynamic = 'force-dynamic';
 
-function providers(): SignInProviders {
-  try {
-    return enabledAuthProviders(loadAuthEnv());
-  } catch {
-    return { email: false, google: false, telegram: false };
-  }
-}
-
+/** Прямой заход на /signin: та же модалка поверх размытого фона (оболочка приложения). */
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<{ callbackUrl?: string; error?: string }>;
 }) {
-  const sp = await searchParams;
   return (
-    <SignInForm
-      providers={providers()}
-      telegramBot={process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || null}
-      callbackUrl={safeCallbackPath(sp.callbackUrl)}
-      errorCode={sp.error ?? null}
-    />
+    <>
+      <div aria-hidden className="pointer-events-none select-none">
+        <PlayerShell>
+          <div className="min-h-[60vh]" />
+        </PlayerShell>
+      </div>
+      <SignInModal intercepted={false} {...signInProps(await searchParams)} />
+    </>
   );
 }
