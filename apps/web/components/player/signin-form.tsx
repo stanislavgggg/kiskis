@@ -5,7 +5,7 @@ import { signIn } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { safeCallbackPath } from '@/lib/safe-callback';
 import { Button } from '@/components/ui/button';
-import Link from 'next/link';
+import { ConsentText } from './consent-text';
 import { Wordmark } from '@/components/brand/wordmark';
 import {
   Dialog,
@@ -211,13 +211,7 @@ export function SignInDialog({
                   className="mt-0.5 h-5 w-5 shrink-0 rounded-none accent-primary"
                 />
                 <span>
-                  {t.rich('consent', {
-                    link: () => (
-                      <Link href="/rules" className="text-primary underline underline-offset-4">
-                        {t('consentLink')}
-                      </Link>
-                    ),
-                  })}
+                  <ConsentText />
                 </span>
               </label>
               {consentError ? (
