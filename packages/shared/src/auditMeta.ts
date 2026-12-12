@@ -11,6 +11,7 @@ export const ENTITY_TYPES = [
   'User',
   'Payout',
   'TrackingLink',
+  'Season', // GGG-165: SEASON_FINALIZE (entityId = "YYYY-MM")
 ] as const;
 export const entityTypeSchema = z.enum(ENTITY_TYPES);
 
@@ -85,6 +86,30 @@ export const AUDIT_META_SCHEMAS = {
   TRACKING_LINK_CREATE: meta({}),
   TRACKING_LINK_UPDATE: meta({ changes }),
   TRACKING_LINK_DELETE: meta({}),
+  /** GGG-165 (SPEC §12.6): ручная корректировка очков; entityType = User, entityId = userId. */
+  POINTS_ADJUST: meta({
+    ledgerEntryId: cuid,
+    amount: z.number().int(),
+    note: z.string(),
+    seasonId: z.string(),
+    balanceAfter: z.number().int(),
+  }),
+  /** GGG-165 (SPEC §12.5): ручное удержание / снятие; entityType = Payout. */
+  PAYOUT_HOLD: meta({ note: z.string() }),
+  PAYOUT_HOLD_RELEASE: meta({ note: z.string(), reason: z.enum(['CLUSTER', 'MANUAL']) }),
+  /** GGG-165 (SPEC §12.4): подведение итогов сезона; entityType = Season, entityId = "YYYY-MM". */
+  SEASON_FINALIZE: meta({
+    prizes: z.array(
+      z.object({
+        place: z.number().int(),
+        userId: cuid,
+        points: z.number().int(),
+        amount: z.string(),
+        payoutId: cuid.nullable(),
+        onHold: z.boolean(),
+      }),
+    ),
+  }),
 } as const;
 
 export type AdminActionName = keyof typeof AUDIT_META_SCHEMAS;

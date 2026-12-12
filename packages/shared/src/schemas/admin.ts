@@ -13,6 +13,7 @@ import {
   sportSchema,
   tournamentStatusSchema,
 } from './common';
+import { payoutHoldSchema, payoutKindSchema } from './points';
 
 // ---- Dashboard ----
 export const dashboardResponseSchema = z.object({
@@ -226,9 +227,18 @@ export const adminPayoutSchema = z.object({
   status: payoutStatusSchema,
   paidAt: isoDate.nullable(),
   isBanned: z.boolean(),
+  /** GGG-165 (SPEC §12.4–12.5): приз турнира или сезона; удержание; кластер антифрода. */
+  kind: payoutKindSchema,
+  tournamentId: z.string().nullable(),
+  seasonId: z.string().nullable(),
+  hold: payoutHoldSchema,
+  clusterId: z.string().nullable(),
 });
 export const adminPayoutsQuerySchema = paginationQuerySchema.extend({
   status: payoutStatusSchema.optional(),
+  /** GGG-165: только на удержании (`true`) / только без удержания (`false`). */
+  onHold: z.enum(['true', 'false']).optional(),
+  kind: payoutKindSchema.optional(),
 });
 export const adminPayoutsResponseSchema = pageSchema(adminPayoutSchema);
 

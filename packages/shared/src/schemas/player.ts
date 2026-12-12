@@ -28,7 +28,10 @@ export const meEntrySchema = z.object({
   eliminationReason: eliminationReasonSchema.nullable(),
 });
 export const mePayoutSchema = z.object({
-  tournamentId: z.string(),
+  /** GGG-165: приз турнира (`tournamentId`) или месячного сезона (`seasonId`). Удержание игроку не показывается. */
+  kind: z.enum(['TOURNAMENT', 'SEASON']),
+  tournamentId: z.string().nullable(),
+  seasonId: z.string().nullable(),
   amount: moneyString,
   asset: z.literal('USDT'),
   status: payoutStatusSchema,

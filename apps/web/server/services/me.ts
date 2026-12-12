@@ -34,7 +34,9 @@ export async function getMe(deps: ServiceDeps, userId: string): Promise<MeRespon
       eliminationReason: e.eliminationReason,
     })),
     payouts: user.payouts.map((p) => ({
+      kind: p.kind,
       tournamentId: p.tournamentId,
+      seasonId: p.seasonId,
       amount: money(p.amount),
       asset: PRIZE_ASSET,
       status: p.status,
