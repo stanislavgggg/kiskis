@@ -12,16 +12,21 @@ test.describe('E2E-03 публичные состояния (аноним, бе�
     await expect(page.getByRole('button', { name: /language|язык|lang/i })).toHaveCount(0);
   });
 
-  test('лидерборд: гость видит подсказку Sign in под таблицей', async ({ page }) => {
-    await page.goto('/leaderboard');
-    const hint = page.getByTestId('leaderboard-guest-hint');
-    await expect(hint).toBeVisible();
-    await expect(hint).toContainText(en.leaderboard.guestHint);
-    await expect(hint.getByRole('link', { name: en.leaderboard.guestSignIn })).toHaveAttribute(
-      'href',
-      /\/signin/,
-    );
-  });
+  for (const path of ['/leaderboard', '/tournaments']) {
+    test(`${path}: гость видит один нейтральный CTA входа, без красной ошибки`, async ({
+      page,
+    }) => {
+      await page.goto(path);
+      const guest = page.getByTestId('guest-sign-in');
+      await expect(guest).toBeVisible();
+      await expect(guest.getByRole('link', { name: en.common.signIn })).toHaveAttribute(
+        'href',
+        new RegExp(`/signin\\?callbackUrl=${encodeURIComponent(path)}`),
+      );
+      await expect(page.getByTestId('api-error')).toHaveCount(0);
+      await expect(page.getByTestId('leaderboard-guest-hint')).toHaveCount(0);
+    });
+  }
 
   test('анонимный вход: страница входа и экран «войдите»', async ({ page }) => {
     await page.goto('/signin');

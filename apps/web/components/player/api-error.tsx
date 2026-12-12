@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ErrorState } from '@/components/brand/error-state';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,24 @@ export function useApiErrorText() {
   return (e: { code: string }) => (t.has(e.code) ? t(e.code) : t('UNKNOWN'));
 }
 
-/** Блок ошибки экрана: человеческий текст, «Try again»; для 401 — ещё и кнопка входа. */
+/** Гость (401) — не сбой: нейтральная строка и один CTA входа с возвратом на текущий экран. */
+export function GuestSignIn() {
+  const t = useTranslations('common');
+  const pathname = usePathname() || '/';
+  return (
+    <div
+      data-testid="guest-sign-in"
+      className="flex flex-col items-start gap-4 border border-border bg-card p-6"
+    >
+      <p className="text-body-lg text-muted-foreground">{t('guestNote')}</p>
+      <Button asChild data-testid="error-sign-in">
+        <Link href={`/signin?callbackUrl=${encodeURIComponent(pathname)}`}>{t('signIn')}</Link>
+      </Button>
+    </div>
+  );
+}
+
+/** Блок ошибки экрана: человеческий текст и «Try again»; для 401 — нейтральный гостевой CTA. */
 export function ApiErrorView({
   error,
   title,
@@ -24,20 +42,15 @@ export function ApiErrorView({
 }) {
   const t = useTranslations();
   const text = useApiErrorText();
-  const unauth = error.code === 'UNAUTHENTICATED';
+  if (error.code === 'UNAUTHENTICATED') return <GuestSignIn />;
   return (
     <div data-testid="api-error" data-code={error.code} className="flex flex-col gap-3">
       <ErrorState
         title={title}
         body={text(error)}
         retryLabel={t('common.retry')}
-        onRetry={unauth ? undefined : onRetry}
+        onRetry={onRetry}
       />
-      {unauth ? (
-        <Button asChild data-testid="error-sign-in">
-          <Link href="/signin">{t('common.signIn')}</Link>
-        </Button>
-      ) : null}
     </div>
   );
 }

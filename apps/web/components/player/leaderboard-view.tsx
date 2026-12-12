@@ -209,7 +209,7 @@ export function LeaderboardView() {
         </label>
       ) : null}
       {effective ? <Board key={effective} tournamentId={effective} meId={meId} /> : null}
-      {isGuest ? (
+      {isGuest && !list.error ? (
         <p className="text-sm text-muted-foreground" data-testid="leaderboard-guest-hint">
           {t('guestHint')}{' '}
           <Link
