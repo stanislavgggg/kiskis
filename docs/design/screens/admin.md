@@ -126,6 +126,7 @@
 Empty: «No tournaments yet» + CTA. Ошибки: `INVALID_STATUS_TRANSITION` → inline.
 
 ## 3. Matches + Manual Form `/admin/matches`
+> **Расширено GGG-119:** раздел стал Match Center (соревнования, календарь, карточка матча, очередь «Требует внимания», конструктор раунда) — см. `admin-match-center.md`. Ниже — прежняя форма ручного матча и действия override/cancel, они сохраняются.
 Мастер-таблица: Start, League, Home vs Away (с `TeamLogo`), Sport, Source (`API`/`MANUAL` бейдж), Status, Round, Score, действия. Фильтры: дата, sport, league, source, status, «Unassigned». Кнопка `Import from provider` (secondary) и `New match` (primary).
 ```
 Manual match form
