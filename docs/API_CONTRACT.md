@@ -1,6 +1,6 @@
 # docs/API_CONTRACT.md — базовый контракт API
 
-Статус: **Gate 0: технические правки GGG-4 + решения Owner из GGG-1 (SPEC §7) + решения CTO по SPEC §9 и выбор Auth.js v5 (GGG-8) + закрытие пробелов Admin API (GGG-28) + заголовок `X-Server-Now` (GGG-30).** Владелец: Architect / Spec-Keeper — единственный, кто меняет контракт (через PR на спеку).
+Статус: **Gate 0: технические правки GGG-4 + решения Owner из GGG-1 (SPEC §7) + решения CTO по SPEC §9 и выбор Auth.js v5 (GGG-8) + закрытие пробелов Admin API (GGG-28) + заголовок `X-Server-Now` (GGG-30) + Match Center: соревнования, квота провайдера, карточка матча, массовые действия, конструктор раунда (GGG-117, SPEC §10).** Владелец: Architect / Spec-Keeper — единственный, кто меняет контракт (через PR на спеку).
 Backend реализует, Frontend интегрируется строго по контракту (не придумывает эндпоинты), QA пишет проверки по нему.
 Открытых пометок «ждёт Owner» нет: вопросы SPEC §9 закрыты решениями CTO (автопилот, GGG-7).
 
@@ -25,9 +25,10 @@ Backend реализует, Frontend интегрируется строго п�
 | 400 | Невалидное тело / query (Zod), некорректный `skillScore` |
 | 401 | Не авторизован |
 | 403 | Нет прав (чужие данные, не админ, не участник) или игрок `isBanned` |
-| 404 | Объект не найден (в т.ч. турнир в `DRAFT` для игрока — и чтение, и `join`) или симулятор выключен |
+| 404 | Объект не найден (в т.ч. турнир в `DRAFT` для игрока — и чтение, и `join`), симулятор выключен или `SportsProvider` не зарегистрирован (функции провайдера выключены) |
 | 409 | Конфликт состояния (повторная отметка PAID, выплата забаненному, дубль кода трекинг-ссылки, недопустимый переход статуса, уже участвует, правка раунда не в `PENDING`, пересчёт не последнего / завершённого раунда, дубль `index` раунда, матч уже в другом раунде) |
-| 422 | Прогноз после `lockAt`, игрок выбыл, матч не в этом раунде / отменён, исход недопустим для вида спорта, нарушен инвариант `lockAt` (в т.ч. перенос в прошлое) или вида спорта |
+| 422 | Прогноз после `lockAt`, игрок выбыл, матч не в этом раунде / отменён, исход недопустим для вида спорта, нарушен инвариант `lockAt` (в т.ч. перенос в прошлое) или вида спорта, лимит 5 матчей раунда при добавлении, resync ручного матча, неизвестный сезон соревнования |
+| 429 | Исчерпан дневной бюджет запросов к `SportsProvider` (`PROVIDER_QUOTA_EXHAUSTED`, GGG-117) |
 | 500 | Непредвиденная ошибка сервера (`INTERNAL_ERROR`); доменные ошибки 500 не дают |
 | 502 | Сбой внешнего `SportsProvider` при импорте матчей (`PROVIDER_ERROR`) |
 
@@ -61,8 +62,13 @@ Backend реализует, Frontend интегрируется строго п�
 | `LOCK_IN_PAST` | 422 | Перенос раунда с новым `lockAt <= Clock.now()` |
 | `PICK_NOT_ALLOWED` | 422 | `pick = DRAW` на матч `BASKETBALL` (SPEC §2.3) |
 | `SPORT_MISMATCH` | 422 | Матч другого вида спорта добавляется в раунд турнира |
+| `MATCH_NOT_RESCHEDULABLE` | 409 | Перенос времени матча не в статусе `SCHEDULED` (GGG-117) |
+| `ROUND_MATCH_LIMIT` | 422 | `POST /api/admin/rounds/:roundId/matches/add`: после добавления в раунде было бы больше 5 матчей (GGG-117) |
+| `MATCH_NOT_FROM_PROVIDER` | 422 | Resync матча без `provider`/`externalId` (`MANUAL`) или чужого провайдера (напр. `fake` при API-Sports) (GGG-117) |
+| `COMPETITION_SEASON_UNKNOWN` | 422 | «Синхронизировать сейчас»: у соревнования нет `currentSeason`, и провайдер не сообщил текущий сезон (GGG-117) |
+| `PROVIDER_QUOTA_EXHAUSTED` | 429 | Запрос к провайдеру не выполнен: исчерпан дневной бюджет (§8 «Квота»). Каталог, track, sync соревнования, resync, импорт. Данные матчей не меняются (GGG-117) |
 | `INTERNAL_ERROR` | 500 | Непредвиденная ошибка (логируется сервером); текст без деталей |
-| `PROVIDER_ERROR` | 502 | `POST /api/admin/matches/import`: `SportsProvider` не ответил, ответил не-2xx или вернул ошибки в теле. Текст без деталей провайдера (детали — в лог сервера). Данные не меняются: фикстуры запрашиваются до любой записи в БД |
+| `PROVIDER_ERROR` | 502 | `POST /api/admin/matches/import` (и с GGG-117 — каталог, track, sync соревнования, resync матча): `SportsProvider` не ответил, ответил не-2xx или вернул ошибки в теле. Текст без деталей провайдера (детали — в лог сервера). Данные не меняются: фикстуры запрашиваются до любой записи в БД |
 
 ## 1. Auth
 Библиотека — **Auth.js v5** (`next-auth@5`) + `@auth/prisma-adapter` (SPEC §9, «Auth»). Таблицы адаптера — `Account`, `Session`, `VerificationToken` и поля `User.emailVerified`, `name`, `image` в `prisma/schema.prisma`. `User.email` nullable: Telegram Login email не передаёт.
@@ -142,6 +148,9 @@ Backend реализует, Frontend интегрируется строго п�
   - повтор импорта без изменений записи не даёт (как идемпотентный повтор выше);
   - сбой провайдера (502 `PROVIDER_ERROR`) — ничего не изменено, записи нет;
   - допустимый в MVP пробел: сбой БД посреди пакета оставляет уже применённые фикстуры без записи `MATCH_IMPORT`. Это безопасно для игры: импорт не меняет состав раундов, не трогает матчи с `overriddenAt` и матчи `SETTLED`-раундов (те же правила, что у синка, который журнал админа не пишет). Сервер логирует такой сбой; админ повторяет импорт.
+- **Исключение (GGG-117): `POST /api/admin/competitions/:id/sync`** — запись `COMPETITION_SYNC` по тем же правилам, что `MATCH_IMPORT` выше (отдельная транзакция после применения фикстур; одна запись на вызов, только если `created + updated > 0`; `entityType = Competition`, `entityId` — id соревнования, `meta: { matchIds, created, updated }`). Служебные поля `lastSyncedAt` / `lastSyncError` журнал не пишут.
+- **Исключение (GGG-117): `POST /api/admin/matches/bulk`** — не одна запись на вызов, а **одна запись на каждый изменённый матч** (обычный `action` одиночного действия: `MATCH_CANCEL` / `MATCH_RESCHEDULE` / `MATCH_RESYNC`), каждая — в транзакции своего матча, с общим `meta.bulkId` (генерирует сервер). Матчи без изменений и с ошибкой записи не дают.
+- Синк и импорт провайдера (воркер, симулятор) админ-журнал не пишут; их изменения матчей пишутся в `MatchSyncLog` (§8). Снимок провайдера (`Match.provider*`) журналов не пишет.
 - Идемпотентный повтор, который ничего не меняет (повторный `cancel` уже отменённого матча, повторный `ban`), запись **не** добавляет.
 - `meta` — Zod-схема на каждый `action` в `packages/shared`; ключи `email`, `walletAddress`, `lastIp`, `deviceHash` в `meta` запрещены (Zod отклоняет).
 - Действия симулятора, меняющие результат матча (§7), пишут журнал так же, с `actorId` вызывающего админа и `meta.via = "simulator"`.
@@ -159,8 +168,9 @@ Backend реализует, Frontend интегрируется строго п�
 | GET / POST | `/api/admin/tournaments` | Список / создать (`name`, `sport`: `FOOTBALL` \| `BASKETBALL`, `prizePool`, `startAt`, `endAt`; `slug` генерируется из `name`, при коллизии — суффикс) | POST: `TOURNAMENT_CREATE` |
 | GET / PATCH / DELETE | `/api/admin/tournaments/:id` | Чтение / изменение / удаление (удаление только в DRAFT, иначе 409 `INVALID_STATUS_TRANSITION`). `sport` меняется только в `DRAFT`; `prizePool` не меняется в `FINISHED` (409 `INVALID_STATUS_TRANSITION`) | `TOURNAMENT_UPDATE` / `TOURNAMENT_DELETE` |
 | POST | `/api/admin/tournaments/:id/status` | `{ "status": "OPEN" \| "RUNNING" \| "FINISHED" }`. Разрешены только переходы на шаг вперёд: `DRAFT→OPEN→RUNNING→FINISHED`; иное — 409 `INVALID_STATUS_TRANSITION`. Ручной `RUNNING→FINISHED`: 409 `INVALID_STATUS_TRANSITION`, если есть раунд `LOCKED` с `needsAdminDecision = false`; иначе в той же транзакции кандидаты = все `ALIVE`, к ним применяется тайбрейк (§8 «Проверка победителя»), назначаются `WINNER`, фиксируется `prizePerWinner`, создаются выплаты (правило «Создание выплаты» ниже); `meta.winnerEntryIds`. Автоматические переходы (`OPEN→RUNNING` при закрытии приёма, `RUNNING→FINISHED` после расчёта) делает воркер (§8), они журнал админа не пишут | `TOURNAMENT_STATUS` |
-| GET / POST | `/api/admin/tournaments/:id/rounds` | Раунды / создать слот (`index`, `lockAt`). `index` уже занят в турнире — 409 `ROUND_INDEX_TAKEN`; турнир `FINISHED` — 409 `ROUND_NOT_EDITABLE` | POST: `ROUND_CREATE` |
+| GET / POST | `/api/admin/tournaments/:id/rounds` | Раунды / создать слот (`index`, `lockAt`). `index` уже занят в турнире — 409 `ROUND_INDEX_TAKEN`; турнир `FINISHED` — 409 `ROUND_NOT_EDITABLE`. С GGG-117 `index` опционален (по умолчанию `max(index) + 1`, в пустом турнире `1`) и есть режим **конструктора** с `matchIds` (§6 «Match Center», «Конструктор раунда») | POST: `ROUND_CREATE` (`meta: { index, lockAt, matchIds? }`) |
 | PATCH | `/api/admin/rounds/:roundId` | (а) `{ "lockAt" }` — изменить `lockAt`: только в статусе `PENDING` (иначе 409 `ROUND_NOT_EDITABLE`) и не позже самого раннего `startsAt` не отменённых матчей раунда (иначе 422 `LOCK_AFTER_KICKOFF`). (б) `{ "postpone": true, "lockAt": "ISO" }` — **перенос** (SPEC §9 п.3), правила ниже | `ROUND_UPDATE` / `ROUND_POSTPONE` |
+| POST | `/api/admin/rounds/:roundId/matches/add` | GGG-117: добавить матчи в раунд, не перечисляя состав целиком — §6 «Match Center», «Добавить в раунд» | `ROUND_MATCHES_SET` |
 | PUT | `/api/admin/rounds/:roundId/matches` | `{ "matchIds": [...] }` — состав матчей раунда, **1–5 матчей** (иначе 400 `VALIDATION_ERROR`); только в `PENDING` (иначе 409 `ROUND_NOT_EDITABLE`), в т.ч. после переноса. 409 `MATCH_IN_OTHER_ROUND`, если матч уже в другом раунде (переносить матч между раундами одним запросом нельзя). 422 `LOCK_AFTER_KICKOFF`, если у матча `startsAt < lockAt`; 422 `SPORT_MISMATCH`, если `Match.sport` ≠ `Tournament.sport`; 422 `MATCH_NOT_PREDICTABLE` для `CANCELLED`/`FINISHED` матча. Исключённый матч получает `roundId = null`; прогнозы на него остаются в БД, но не учитываются в расчёте и лидерборде | `ROUND_MATCHES_SET` |
 
 **Перенос раунда** (`PATCH /api/admin/rounds/:roundId` с `postpone: true`, SPEC §9 п.3), проверки по порядку:
@@ -170,13 +180,15 @@ Backend реализует, Frontend интегрируется строго п�
 4. Если при следующем закрытии приёма все матчи раунда по-прежнему `CANCELLED`, воркер снова ставит `needsAdminDecision = true`.
 
 ### Matches + Manual Form
+Мастер-таблица, фильтры, карточка, очередь «Требует внимания», соревнования и массовые действия — подраздел «Match Center» ниже (GGG-117).
+
 | Метод | Путь | Описание | Аудит |
 |---|---|---|---|
-| GET | `/api/admin/matches` | Мастер-таблица (фильтры: дата, спорт, лига, source, status, `roundId` / `unassigned=true`) | — |
-| POST | `/api/admin/matches` | **Ручное создание** (fallback к провайдеру): `sport` (`FOOTBALL` \| `BASKETBALL`), `league`, `home`, `away`, `startsAt`, `homeLogoUrl?`, `awayLogoUrl?`; `source = MANUAL`, `roundId = null` до включения в раунд | `MATCH_CREATE` |
+| GET | `/api/admin/matches` | Мастер-таблица. Фильтры и поля элемента — «Match Center», «Список матчей» (прежние `date`, `sport`, `league`, `source`, `status`, `roundId`, `unassigned=true` сохраняются) | — |
+| POST | `/api/admin/matches` | **Ручное создание** (fallback к провайдеру): `sport` (`FOOTBALL` \| `BASKETBALL`), `league`, `home`, `away`, `startsAt`, `homeLogoUrl?`, `awayLogoUrl?`; GGG-117: `competitionId?`, `season?`, `stage?`, `venue?` (строки до 120 символов). С `competitionId` поле `league` необязательно (по умолчанию `Competition.name`), соревнование должно существовать (иначе 404 `NOT_FOUND`) и совпадать по виду спорта (иначе 422 `SPORT_MISMATCH`); без `competitionId` `league` обязателен (400). `source = MANUAL`, `roundId = null` до включения в раунд | `MATCH_CREATE` |
 | POST | `/api/admin/uploads/logo` | Загрузка логотипа (multipart): только `image/png`, `image/jpeg`, `image/webp`, до 1 МБ (SVG запрещён — XSS); иначе 400 `VALIDATION_ERROR`. Лимит размера действует **независимо от заголовка `Content-Length`** (в т.ч. при `Transfer-Encoding: chunked` или заниженном заголовке): тело больше 1 МБ + 64 КБ на multipart-обвязку отклоняется 400 без буферизации сверх лимита. Ответ `{ "url": "..." }` (локальное хранилище — путь `/api/uploads/logos/<name>`, см. ниже; S3 — `S3_PUBLIC_BASE_URL/...`) | нет (исключение, см. выше) |
 | POST | `/api/admin/matches/import` | Импорт из `SportsProvider` (API-Sports; на staging/preview — fake-провайдер, §7) `{ "sport", "league"?, "from", "to" }` (`to < from` — 400 `VALIDATION_ERROR`); повторный импорт не создаёт дублей (`provider + externalId`, `provider` = `api-sports:football` / `api-sports:basketball`). Ответ `{ "created", "updated", "skippedOverridden", "skippedLocked", "matchIds" }`. Сбой провайдера — 502 `PROVIDER_ERROR`; провайдер не зарегистрирован (production без `API_SPORTS_KEY`) — 404 `NOT_FOUND`, как выключенная функция | `MATCH_IMPORT` (одна запись на вызов, `meta.matchIds`; отдельная транзакция — исключение, см. «Аудит») |
-| PATCH | `/api/admin/matches/:id` | Правка полей матча (`sport`, `league`, `home`, `away`, `startsAt`, логотипы); результат и статус — только через `cancel` / `override` | `MATCH_UPDATE` |
+| PATCH | `/api/admin/matches/:id` | Правка полей матча (`sport`, `league`, `home`, `away`, `startsAt`, логотипы; GGG-117: `competitionId` (`null` — отвязать; правила как при создании), `season`, `stage`, `venue`); результат и статус — только через `cancel` / `override`. GGG-117: изменение `startsAt` подчиняется правилам «Перенести время» (п.2–6, «Match Center»), но пишет `MATCH_UPDATE` (не `MATCH_RESCHEDULE`) | `MATCH_UPDATE` |
 | POST | `/api/admin/matches/:id/cancel` | `status = CANCELLED`; пишет `overriddenBy` и `overriddenAt`; никто не выбывает из-за матча; раунд помечается `needsAdminDecision`, если отменены **все** его матчи. Повторный вызов идемпотентен (200, без новой записи журнала). Матч `SETTLED`-раунда — правила «Override в `SETTLED`-раунде» ниже | `MATCH_CANCEL` |
 | POST | `/api/admin/matches/:id/override` | `{ "status"?: "SCHEDULED" \| "LIVE" \| "FINISHED", "winner"?: "HOME" \| "DRAW" \| "AWAY", "homeScore"?: int, "awayScore"?: int }` — ручной результат или повторная активация; `status = FINISHED` требует `winner`, `winner` без `FINISHED` — 400; `winner = DRAW` для `BASKETBALL` — 400; счёт, если передан, должен соответствовать `winner` (иначе 400); пишет `overriddenBy` и `overriddenAt`; пересчёт затронутого раунда выполняется один раз. Матч `SETTLED`-раунда — правила ниже | `MATCH_OVERRIDE` |
 
@@ -190,6 +202,111 @@ Backend реализует, Frontend интегрируется строго п�
 2. `override` в `SETTLED`-раунде допускается только со `status = FINISHED` (с `winner`); `cancel`, после которого в раунде не осталось бы ни одного не отменённого матча, запрещён. Оба случая — 409 `ROUND_RESETTLE_FORBIDDEN`.
 3. В той же транзакции раунд пересчитывается **с нуля** по базе «живые перед раундом» = участия `ALIVE` + участия `ELIMINATED` с `eliminationReason = ROUND` и `eliminatedInRound = Round.index`, кроме участий пользователей с `isBanned = true` (их и участия с причиной `BAN` пересчёт не трогает). Каждое участие базы получает итог по правилу расчёта (§8): «воскрешение» `ELIMINATED → ALIVE` (`eliminatedInRound = null`, `eliminationReason = null`) или выбывание `ALIVE → ELIMINATED`. Затем — проверка победителя (§8). Повторный такой же override ничего не меняет (идемпотентно); `meta` записи `MATCH_OVERRIDE` / `MATCH_CANCEL` содержит `resettledRoundId` и списки изменённых `entryId`.
 4. Если следующий раунд уже `LOCKED`, у «воскресшего» в нём нет прогнозов — админ может перенести его (`postpone`), чтобы открыть приём.
+
+### Match Center (GGG-117, SPEC §10)
+Раздел 3 админки. Всё время — `Clock.now()`; «сутки» и «сегодня» — UTC (как Dashboard). Все query и тела — Zod-схемы в `packages/shared` (имена ниже — ориентир для Backend), типы ответов — оттуда же. Мутации пишут `AdminAuditLog` (колонка «Аудит»; `entityType = Competition` для соревнований — добавляется в `ENTITY_TYPES`). Запросы к провайдеру проходят через счётчик квоты (§8 «Квота»): при исчерпании — 429 `PROVIDER_QUOTA_EXHAUSTED`, данные матчей не меняются; провайдер не зарегистрирован (production без `API_SPORTS_KEY`) — 404 `NOT_FOUND`; сбой провайдера — 502 `PROVIDER_ERROR`.
+
+#### Соревнования
+Элемент `adminCompetitionSchema`: `id, provider, externalId, sport, type` (`LEAGUE` \| `CUP`), `name, country, logoUrl, currentSeason` (nullable), `isTracked, lastSyncedAt` (nullable), `lastSyncError` (`"PROVIDER_ERROR"` \| `"PROVIDER_QUOTA_EXHAUSTED"` \| `null`), `counts: { past, upcoming }` — матчи соревнования, кроме `CANCELLED`: `past` — `startsAt < now`, `upcoming` — `startsAt >= now`.
+
+| Метод | Путь | Описание | Аудит |
+|---|---|---|---|
+| GET | `/api/admin/competitions` | Список соревнований из БД. Query: `sport?`, `type?`, `tracked?` (`true`\|`false`), `q?` (подстрока `name`/`country`, без учёта регистра, до 120), пагинация. Порядок: `isTracked` ↓, `sport`, `name`. Провайдера не вызывает | — |
+| GET | `/api/admin/competitions/catalog` | **Каталог провайдера** (поиск). Query: `sport` (обязателен), `country?` (до 60), `name?` (3–60 символов), `type?`. Ответ `{ items: [{ provider, externalId, sport, type, name, country, logoUrl, currentSeason, competitionId, isTracked }], truncated }` — `competitionId`/`isTracked` из БД (`null`/`false`, если строки нет); не больше 200 элементов (`truncated = true`, если обрезано). В БД ничего не пишет. 1 запрос к провайдеру (квота: обычный приоритет) | — |
+| POST | `/api/admin/competitions/track` | `{ "sport", "externalId" }` — «Отслеживать». Строки нет: сервер запрашивает соревнование у провайдера (1 запрос), неизвестный провайдеру id — 404 `NOT_FOUND`; создаёт `Competition` (`isTracked = true`, `currentSeason` — текущий сезон провайдера). Строка есть: `isTracked = true` без запроса к провайдеру. Уже `isTracked = true` — 200 без записи журнала. Ответ — `adminCompetitionSchema`. Матчи не импортирует (для этого — `sync`) | `COMPETITION_TRACK` (`meta: { created }`) |
+| POST | `/api/admin/competitions/:id/untrack` | `isTracked = false`. Уже импортированные матчи не меняются и остаются привязанными. Повтор — 200 без записи. Набор по умолчанию (§8) «Не отслеживать» не перезаписывает | `COMPETITION_UNTRACK` |
+| PATCH | `/api/admin/competitions/:id` | `{ "currentSeason": "2026" \| "2026-2027" }` (regex `^\d{4}(-\d{4})?$`) — сменить сезон автоподтягивания (напр. на стыке сезонов). Без изменений — 200 без записи | `COMPETITION_UPDATE` (`meta.changes`) |
+| POST | `/api/admin/competitions/:id/sync` | **«Синхронизировать сейчас»** — работает и для не отслеживаемого соревнования. Если `currentSeason = null` — сначала запрашивает текущий сезон у провайдера и сохраняет; не сообщён — 422 `COMPETITION_SEASON_UNKNOWN`. Импорт матчей соревнования за `currentSeason` в окне **`[now − 7 д, now + 30 д]`** тем же кодом, что воркер (§8, триггер `COMPETITION_SYNC`; при известном сезоне — ровно 1 запрос). Все фикстуры запрашиваются до любой записи в БД. Ответ `{ created, updated, skippedOverridden, skippedLocked, matchIds, competition }`. Успех: `lastSyncedAt = now`, `lastSyncError = null`. 502 / 429: матчи не меняются, `lastSyncError` = код ошибки (служебное поле, без журнала) | `COMPETITION_SYNC` (исключение — отдельная транзакция после импорта, см. «Аудит») |
+| GET | `/api/admin/provider/usage` | Расход квоты. Query: `days?` 1–7 (по умолчанию 1 — только сегодня). Ответ `{ items: [{ provider, day: "YYYY-MM-DD", requests, budget, reserve, remainingReported, exhausted, reserveOnly }] }` — по каждому имени провайдера активной реализации (`api-sports:football`, `api-sports:basketball` или `fake`) и дню, новые сверху; дня без запросов — `requests = 0`. `exhausted` — `requests >= budget` или `remainingReported = 0`; `reserveOnly` — `requests >= budget − reserve` (обычные операции уже отклоняются, работает только синк живых матчей). Провайдер не зарегистрирован — 404 `NOT_FOUND` | — |
+
+#### Список матчей
+`GET /api/admin/matches` — query `adminMatchesQuerySchema` (все параметры опциональны и комбинируются через И):
+
+| Параметр | Значение |
+|---|---|
+| `sport` | `FOOTBALL` \| `BASKETBALL` |
+| `competitionId` | id соревнования; `none` — матчи без соревнования |
+| `stage` | точное совпадение `Match.stage` (до 120) |
+| `team` | подстрока `home` или `away`, без учёта регистра (до 120) |
+| `q` | поиск: подстрока `home`, `away`, `league`, `stage` или `Competition.name`, без учёта регистра (до 120) |
+| `status` | `SCHEDULED` \| `LIVE` \| `FINISHED` \| `CANCELLED` |
+| `period` | `past` — `startsAt` раньше начала текущих UTC-суток; `today` — в текущих UTC-сутках; `future` — с начала следующих UTC-суток |
+| `date` | `YYYY-MM-DD` — одни UTC-сутки (вид по дням); вместе с `period` — 400 `VALIDATION_ERROR` |
+| `assignment` | `inRound` — `roundId != null`; `free` — `roundId = null` (прежние `unassigned=true` ≡ `free`, `roundId=<id>` — конкретный раунд) |
+| `attention` | `true` — только матчи хотя бы с одной причиной очереди «Требует внимания» (ниже) |
+| `league`, `source` | как раньше (подстрока лиги; `API` \| `MANUAL`) |
+| `sort` | `asc` \| `desc` по `startsAt` (затем `id`). По умолчанию `asc` для `period=today\|future` и `attention=true`, иначе `desc` |
+| `limit`, `cursor` | пагинация (общие правила) |
+
+Элемент списка (`adminMatchSchema`, расширен совместимо): прежние поля + `originalStartsAt` (nullable), `competition: { id, name, type, logoUrl } | null`, `season`, `stage`, `venue` (nullable), `round: { id, index, status, needsAdminDecision, tournamentId, tournamentName, tournamentStatus } | null`, `predictionsCount` (учитываемые прогнозы, см. карточку), `attentionReasons: AttentionReason[]` (пустой массив — всё в порядке).
+
+`GET /api/admin/matches/days` — **вид по дням**. Query: `from`, `to` (`YYYY-MM-DD`, `to >= from`, не больше 62 дней, иначе 400) + те же фильтры, кроме `date`, `period`, `sort`, пагинации. Ответ `{ items: [{ date, total, byStatus: { SCHEDULED, LIVE, FINISHED, CANCELLED }, inRound, attention }] }` — только дни, где есть матчи, по возрастанию даты. Матчи дня — `GET /api/admin/matches?date=...`.
+
+#### Очередь «Требует внимания»
+Причины (`AttentionReason`, Zod enum в `packages/shared`) вычисляются при каждом запросе по `Clock.now()`; отдельного состояния и «скрытия» нет — пункт уходит из очереди, когда условие перестало выполняться.
+
+| Причина | Условие |
+|---|---|
+| `RESULT_OVERDUE` | Начался и нет результата: `status ∈ {SCHEDULED, LIVE}` и `startsAt <= now − ATTENTION_RESULT_OVERDUE_MINUTES` (конфиг `packages/shared`, `180`) |
+| `PROVIDER_POSTPONED` | `providerStatus ∈ {POSTPONED, SUSPENDED}` и `status ∉ {FINISHED, CANCELLED}` |
+| `PROVIDER_MISMATCH` | Расхождение с провайдером: снимок провайдера финальный и не совпадает с матчем — (а) `providerStatus = FINISHED` с `providerWinner`, а у матча `status ≠ FINISHED`, или `winner ≠ providerWinner`, или счёт отличается (сравнивается, если оба счёта известны); (б) снимок по маппингу §8 даёт `CANCELLED` (`CANCELLED`, `ABANDONED`, `AWARDED` без результата), а `status ≠ CANCELLED`. На практике — матчи с override, `SETTLED`-раундов или отменённые синком (остальные синк выравнивает сам) |
+| `CANCELLED_IN_ACTIVE_ROUND` | `status = CANCELLED`, раунд матча `PENDING`/`LOCKED`, турнир `OPEN`/`RUNNING` |
+| `ROUND_NEEDS_DECISION` | Раунд матча `PENDING`/`LOCKED` с `needsAdminDecision = true` |
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/api/admin/matches?attention=true` | Очередь: матчи хотя бы с одной причиной, `startsAt` ↑, причины — в `attentionReasons` |
+| GET | `/api/admin/matches/attention/summary` | `{ total, byReason: { RESULT_OVERDUE, PROVIDER_POSTPONED, PROVIDER_MISMATCH, CANCELLED_IN_ACTIVE_ROUND, ROUND_NEEDS_DECISION } }` — счётчики по всей очереди (матч с двумя причинами считается в `total` один раз) |
+
+#### Карточка матча
+`GET /api/admin/matches/:id` → `adminMatchCardSchema` (нет матча — 404):
+- `match` — элемент списка (выше): время и `originalStartsAt` (исходное время, показывается, если отличается от `startsAt`), статус, счёт, исход `winner` (1/X/2), `source`, `provider`, `externalId`, `overriddenBy`/`overriddenAt`, соревнование, сезон, стадия, место, причины очереди.
+- `providerSnapshot: { status, startsAt, winner, homeScore, awayScore, syncedAt } | null` — последний снимок провайдера (`Match.provider*`); `null` — синк ещё не видел матч (в т.ч. `MANUAL`).
+- `usage: { round: { id, index, status, lockAt, needsAdminDecision } | null, tournament: { id, name, status, sport } | null }` — где используется матч (матч входит максимум в один раунд).
+- `predictions: { total, HOME, DRAW, AWAY, withSkillScore, excluded }` — распределение **учитываемых** прогнозов: на этот матч от участий турнира его текущего раунда (`total` — их число; без раунда — все нули). `excluded` — прочие прогнозы на матч (остались после исключения матча из раунда, SPEC §9 п.3). Без идентификаторов и имён игроков.
+- `history` — новые сверху, не больше 100 записей, объединение двух источников:
+  - `{ source: "ADMIN", at, action, actor: { id, email }, meta }` — `AdminAuditLog` с `entityType = Match` и `entityId = id`;
+  - `{ source: "SYNC", at, kind: "CREATED" | "UPDATED", trigger, changes }` — `MatchSyncLog` матча (§8).
+
+#### Действия с матчем
+| Метод | Путь | Описание | Аудит |
+|---|---|---|---|
+| POST | `/api/admin/matches/:id/reschedule` | **Перенести время** `{ "startsAt": "ISO" }`, правила ниже | `MATCH_RESCHEDULE` (`meta: { oldStartsAt, newStartsAt, overridden, bulkId? }`) |
+| POST | `/api/admin/matches/:id/resync` | **Resync с провайдера** `{ "releaseOverride"?: boolean }` (по умолчанию `false`), правила ниже | `MATCH_RESYNC` (`meta: { releasedOverride, changes, bulkId? }`) |
+| POST | `/api/admin/matches/:id/cancel`, `/override` | Без изменений (выше, «Matches + Manual Form») | `MATCH_CANCEL` / `MATCH_OVERRIDE` |
+| POST | `/api/admin/matches/bulk` | **Массовые действия**, правила ниже | на каждый изменённый матч (исключение, см. «Аудит») |
+| POST | `/api/admin/rounds/:roundId/matches/add` | **Добавить в раунд**, правила ниже | `ROUND_MATCHES_SET` (`meta: { before, after }`) |
+
+**Перенести время** (`reschedule`), проверки по порядку:
+1. Нет матча — 404 `NOT_FOUND`.
+2. `status ≠ SCHEDULED` — 409 `MATCH_NOT_RESCHEDULABLE`.
+3. Раунд матча `SETTLED` или турнир раунда `FINISHED` — 409 `ROUND_NOT_EDITABLE`.
+4. Матч в раунде `PENDING`/`LOCKED` и новый `startsAt < Round.lockAt` — 422 `LOCK_AFTER_KICKOFF` (сначала перенести раунд, SPEC §9 п.3). `startsAt` в прошлом допустим (исправление фактического времени).
+5. Новый `startsAt` равен текущему — 200 без изменений и без записи.
+6. Успех (одна транзакция): `originalStartsAt = старый startsAt`, если он был `null` (исходное время фиксируется один раз); `startsAt` = новое; для `source = API` — `overriddenBy = админ`, `overriddenAt = now` (ручное решение, синк дальше матч не меняет; `meta.overridden = true`). Ответ — элемент списка.
+
+**Resync с провайдера** (`resync`), проверки по порядку:
+1. Нет матча — 404 `NOT_FOUND`. `provider`/`externalId` = `null` или `provider` не принадлежит активной реализации — 422 `MATCH_NOT_FROM_PROVIDER`. Провайдер не зарегистрирован — 404; квота — 429; сбой — 502 (ничего не изменено).
+2. `releaseOverride = true` при `overriddenAt != null`: раунд `SETTLED` или турнир `FINISHED` — 409 `ROUND_NOT_EDITABLE`. Иначе в одной транзакции `overriddenBy = overriddenAt = null`, и снимок применяется по правилам синка (§8), **включая** `CANCELLED`-матч (явное решение админа вернуть матч провайдеру; блокировка «отменён синком» для этого вызова не действует).
+3. Снимок применяется тем же кодом синка (§8, триггер `MATCH_RESYNC`, 1 запрос): `overriddenAt != null` без `releaseOverride` → `skippedOverridden` (обновляется только снимок `provider*`); матч `SETTLED`-раунда или отменённый синком → `skippedLocked`; иначе `updated` / `unchanged`. Провайдер не вернул матч → `missing`, ничего не меняется.
+4. Ответ `{ outcome: "updated" | "unchanged" | "skippedOverridden" | "skippedLocked" | "missing", releasedOverride, match }`. Запись `MATCH_RESYNC` — в той же транзакции, только если изменились поля матча или снят override (`meta.changes` — `{ поле: { from, to } }`); изменение одного снимка `provider*` записи не даёт.
+
+**Массовые действия** (`POST /api/admin/matches/bulk`), тело `adminMatchBulkSchema`:
+```json
+{ "action": "cancel" | "reschedule" | "resync", "matchIds": ["..."], "startsAt"?: "ISO", "shiftMinutes"?: int, "releaseOverride"?: boolean }
+```
+- `matchIds` — 1–50 уникальных (`BULK_MAX_MATCHES` в `packages/shared`). `reschedule` требует ровно одно из `startsAt` (всем одно время) или `shiftMinutes` (сдвиг каждого матча, целое ≠ 0, `|shiftMinutes| ≤ 86400`); `startsAt`/`shiftMinutes` при другом `action`, `releaseOverride` не при `resync` — 400 `VALIDATION_ERROR` (весь запрос отклонён, ничего не меняется).
+- Override результата — только поштучно (`/override`): у разных матчей разный исход.
+- Каждый матч обрабатывается **независимо**, своей транзакцией, в порядке `matchIds`, по правилам одиночного действия (`cancel` — включая «Override в `SETTLED`-раунде»; `reschedule`, `resync` — выше). Частичный успех допустим. `resync` запрашивает провайдера пакетами (`fetchByExternalIds`); исчерпание квоты посреди — оставшиеся матчи получают `PROVIDER_QUOTA_EXHAUSTED`.
+- Ответ 200 `{ bulkId, results: [{ matchId, ok: true, outcome: "changed" | "unchanged" | <outcome resync> } | { matchId, ok: false, error: { code, message } }] }` — элемент на каждый `matchId` в исходном порядке; неизвестный id — `ok: false`, `NOT_FOUND`.
+- Аудит: одна запись на каждый изменённый матч с `meta.bulkId` (исключение, см. «Аудит»).
+
+**Добавить в раунд** (`POST /api/admin/rounds/:roundId/matches/add`), тело `{ "matchIds": [...] }` (1–5 уникальных, иначе 400): новый состав = текущий состав ∪ `matchIds` (матчи, уже входящие в этот раунд, игнорируются). Проверки по порядку: раунда нет — 404 `NOT_FOUND`; больше 5 матчей в новом составе — 422 `ROUND_MATCH_LIMIT` (до проверок отдельных матчей); дальше — **те же проверки и порядок, что у `PUT /api/admin/rounds/:roundId/matches`** (`ROUND_NOT_EDITABLE`, `MATCH_IN_OTHER_ROUND`, `LOCK_AFTER_KICKOFF`, `SPORT_MISMATCH`, `MATCH_NOT_PREDICTABLE`). Атомарно: ошибка по любому матчу — состав не меняется. Состав не изменился — 200 без записи. Ответ — `adminRoundSchema`.
+
+#### Конструктор раунда
+`POST /api/admin/tournaments/:id/rounds` с `matchIds` (тело `adminRoundCreateSchema`: `{ "index"?: int ≥ 1, "lockAt"?: "ISO", "matchIds"?: [1–5 уникальных] }`):
+- Без `matchIds` — прежнее поведение (`lockAt` обязателен, иначе 400); `index` по умолчанию `max(index) + 1`.
+- С `matchIds` — одна транзакция «создать раунд + задать состав»: `lockAt` по умолчанию = самый ранний `startsAt` выбранных матчей; `lockAt <= Clock.now()` (заданный или вычисленный) — 422 `LOCK_IN_PAST`; дальше проверки создания раунда (`ROUND_NOT_EDITABLE` для `FINISHED`-турнира, `ROUND_INDEX_TAKEN`) и состава как у `PUT .../matches` (`MATCH_IN_OTHER_ROUND`, `LOCK_AFTER_KICKOFF`, `SPORT_MISMATCH`, `MATCH_NOT_PREDICTABLE`). Любая ошибка — раунд не создан. Одна запись `ROUND_CREATE` с `meta: { index, lockAt, matchIds }`. Ответ — `adminRoundSchema`.
 
 ### Users
 | Метод | Путь | Описание | Аудит |
@@ -228,14 +345,17 @@ Backend реализует, Frontend интегрируется строго п�
 | POST | `/api/staging/simulator/clock/reset` | Вернуть реальное время |
 | POST | `/api/staging/simulator/matches/:id/result` | `{ "status": "FINISHED" \| "CANCELLED", "winner"?: "HOME" \| "DRAW" \| "AWAY", "homeScore"?: int, "awayScore"?: int }` — принудительный исход; проходит через ту же доменную логику и валидацию, что `cancel` / `override` (в т.ч. `overriddenBy` = вызывающий админ и запись `AdminAuditLog` `MATCH_CANCEL` / `MATCH_OVERRIDE` с `meta.via = "simulator"`) |
 | POST | `/api/staging/simulator/rounds/:roundId/settle` | Запустить расчёт раунда (проверка идемпотентности повторным вызовом), включая проверку победителя (§8). Для уже `SETTLED`-раунда — ничего не меняет (пересчёт только через override) |
-| PUT | `/api/staging/simulator/provider/fixtures/:externalId` | Задать, что вернёт fake-`SportsProvider` для матча: `{ "sport", "league", "home", "away", "startsAt": "ISO" \| null, "status", "winner"?, "homeScore"?, "awayScore"? }` (`status` — статус в терминах провайдера, в т.ч. `POSTPONED`, `SUSPENDED`, `ABANDONED`, `CANCELLED`, `AWARDED`; `startsAt = null` — новое время неизвестно). Состояние fake-провайдера хранится вне схемы БД (Redis) |
-| POST | `/api/staging/simulator/provider/sync` | Синхронно выполнить одну итерацию воркера синка против fake-провайдера. Ответ `{ "created": n, "updated": n, "skippedOverridden": n, "skippedLocked": n }` (`skippedLocked` — матчи `SETTLED`-раундов и матчи, ранее отменённые синком) |
+| PUT | `/api/staging/simulator/provider/fixtures/:externalId` | Задать, что вернёт fake-`SportsProvider` для матча: `{ "sport", "league", "home", "away", "startsAt": "ISO" \| null, "status", "winner"?, "homeScore"?, "awayScore"?, "competitionExternalId"?, "season"?, "stage"?, "venue"? }` (`status` — статус в терминах провайдера, в т.ч. `POSTPONED`, `SUSPENDED`, `ABANDONED`, `CANCELLED`, `AWARDED`; `startsAt = null` — новое время неизвестно; GGG-117: `competitionExternalId` + `season` — фикстура соревнования для `fetchCompetitionFixtures`, `stage`/`venue` — строки до 120). Состояние fake-провайдера хранится вне схемы БД (Redis) |
+| PUT | `/api/staging/simulator/provider/competitions/:externalId` | GGG-117: задать соревнование каталога fake-провайдера: `{ "sport", "type": "LEAGUE" \| "CUP", "name", "country"?, "logoUrl"?, "currentSeason" }`. Redis, вне БД. Строку `Competition` в БД не создаёт (это делает `track` / bootstrap) |
+| POST | `/api/staging/simulator/provider/sync` | Синхронно выполнить одну итерацию воркера синка против fake-провайдера (триггер `SIMULATOR`, приоритет квоты — как у синка живых матчей). Ответ `{ "created": n, "updated": n, "skippedOverridden": n, "skippedLocked": n, "quotaExhausted": bool }` (`skippedLocked` — матчи `SETTLED`-раундов и матчи, ранее отменённые синком; `quotaExhausted = true` — итерация пропущена/прервана квотой). Кроме обновления известных матчей импортирует фикстуры fake-провайдера из окна `[now − 1 д, now + 14 д]`, **у которых нет `competitionExternalId`** (GGG-117: фикстуры соревнований попадают в БД только через импорт соревнований) |
+| POST | `/api/staging/simulator/provider/import-tracked` | GGG-117: синхронно выполнить одну итерацию **ежедневного импорта** (§8) по `Clock.now()` (триггер `SIMULATOR`). Ответ `{ "competitions": [{ "id", "created", "updated", "skippedOverridden", "skippedLocked", "error": null \| "PROVIDER_ERROR" \| "PROVIDER_QUOTA_EXHAUSTED" }] }` — по каждому tracked-соревнованию в порядке обработки |
+| PUT | `/api/staging/simulator/provider/usage` | GGG-117: задать счётчик квоты на сегодня (UTC-сутки `Clock`): `{ "provider": string, "requests": int ≥ 0, "remainingReported"?: int ≥ 0 \| null }`. Для проверки исчерпания бюджета |
 | POST | `/api/staging/simulator/seed` | Пересоздать фиксированный набор тестовых данных (см. ниже). Ответ: `{ "now": "ISO", "ids": { ... } }` |
 | POST | `/api/staging/simulator/login-as` | `{ "userId": "..." }` — выдать вызывающему сессию указанного **не-админа** из seed (для E2E). Для админа-цели — 403 |
 
 **fake-`SportsProvider`.** При `APP_ENV=staging|preview` воркер синка и `POST /api/admin/matches/import` используют реализацию `FakeSportsProvider` (`provider = "fake"`); реальный API-Sports на preview не вызывается. В любом другом `APP_ENV` fake-провайдер не регистрируется. Это реализация интерфейса `SportsProvider`, а не отдельная логика синка — проверяется тот же код.
 
-**Набор `seed` (фиксированный, детерминированный).** Удаляет все игровые данные и всех пользователей с `role = PLAYER`; пользователи `ADMIN` (в т.ч. вызывающий) сохраняются. Ставит `Clock` на `now = 2027-03-10T12:00:00Z` (или на `{ "now" }` из тела; все даты ниже — относительно `now`). Создаёт:
+**Набор `seed` (фиксированный, детерминированный).** Удаляет все игровые данные (с GGG-117 — также `Competition`, `MatchSyncLog`, `ProviderUsage` и состояние fake-провайдера в Redis) и всех пользователей с `role = PLAYER`; пользователи `ADMIN` (в т.ч. вызывающий) сохраняются. Ставит `Clock` на `now = 2027-03-10T12:00:00Z` (или на `{ "now" }` из тела; все даты ниже — относительно `now`). Создаёт:
 
 | Ключ в `ids` | Данные |
 |---|---|
@@ -253,8 +373,26 @@ Backend реализует, Frontend интегрируется строго п�
 | `matches.liveToday` | без раунда, `startsAt = now−30m`, `LIVE` |
 | `matches.pendingYesterday` | без раунда, `startsAt = now−20h`, `SCHEDULED` |
 | `matches.cancelledToday` | без раунда, `startsAt = now+6h`, `CANCELLED` |
-| `matches.fake1` | FOOTBALL, без раунда, `source = API`, `provider = "fake"`, `externalId = "fake-1"`, `startsAt = now+1d`; та же запись заведена в fake-провайдере |
+| `matches.fake1` | FOOTBALL, без раунда, `source = API`, `provider = "fake"`, `externalId = "fake-1"`, `startsAt = now+1d`; та же запись заведена в fake-провайдере. GGG-117: `competitionId = competitions.epl`, `season = "2026"`, `stage = "Regular Season - 28"`, `venue = "Seed Arena"`; снимок `provider*` совпадает с матчем (`providerStatus = SCHEDULED`) |
+| `competitions.epl` | GGG-117: `Competition` `provider = "fake"`, `externalId = "fake-epl"`, FOOTBALL, `LEAGUE`, `name = "Seed Premier"`, `country = "England"`, `currentSeason = "2026"`, `isTracked = true`, `lastSyncedAt = null` |
+| `competitions.ucl` | `fake-ucl`, FOOTBALL, `CUP`, `"Seed Champions Cup"`, `country = "World"`, `"2026"`, tracked |
+| `competitions.nba` | `fake-nba`, BASKETBALL, `LEAGUE`, `"Seed Hoops League"`, `country = "USA"`, `"2026-2027"`, tracked |
 | `links.seed` | `TrackingLink` `code = "SEED1"`, `campaign = "Seed"` |
+
+**Fake-провайдер после `seed` (GGG-117, только Redis, в БД этих матчей нет).** Каталог: `fake-epl`, `fake-ucl`, `fake-nba` (как в БД) и `fake-cup2` (FOOTBALL, `CUP`, `"Seed National Cup"`, `"England"`, `"2026"`; в БД нет — для `track`). Фикстуры соревнований (все `SCHEDULED`, кроме указанных; `season` = `currentSeason` соревнования):
+
+| `externalId` | Соревнование | `startsAt` | Прочее |
+|---|---|---|---|
+| `fake-1` | `fake-epl` | `now+1d` | = `matches.fake1` |
+| `fake-epl-2` | `fake-epl` | `now−3d` | `FINISHED`, `winner = HOME`, `2-1`, `stage = "Regular Season - 27"` |
+| `fake-epl-3` | `fake-epl` | `now+10d` | `stage = "Regular Season - 29"` |
+| `fake-epl-old` | `fake-epl` | `now−10d` | `FINISHED`, `HOME`, `1-0` — вне окна импорта |
+| `fake-epl-far` | `fake-epl` | `now+40d` | вне окна импорта |
+| `fake-ucl-1` | `fake-ucl` | `now+5d` | `stage = "Quarter-finals"`, `venue = "Seed Dome"` |
+| `fake-nba-1` | `fake-nba` | `now+1d+2h` | BASKETBALL |
+| `fake-cup2-1` | `fake-cup2` | `now+2d` | соревнование не отслеживается |
+
+Ожидаемо сразу после `seed` и одного `POST .../provider/import-tracked`: созданы `fake-epl-2`, `fake-epl-3`, `fake-ucl-1`, `fake-nba-1` (всего `created = 4`, `fake-1` — без изменений); `counts` у `competitions.epl` — `past = 1`, `upcoming = 2`, у `ucl` и `nba` — `0 / 1`; `ProviderUsage.requests` у `fake` вырос ровно на 3 (по 1 запросу на соревнование; если между замерами не прошла итерация воркера синка — она тоже расходует квоту). Seed не создаёт матчей в БД сверх прежнего набора — KPI ниже не меняются.
 
 Ожидаемые KPI сразу после `seed` (BE-20): `totalUsers` = число ADMIN + 8; `activeTournaments` = 3; `todaysFixtures` = 5 (`r2m1`, `r2m2`, `basket1`, `pendingToday`, `liveToday`); `pendingResults` = 3 (`pendingToday`, `liveToday`, `pendingYesterday`).
 
@@ -263,6 +401,14 @@ Backend реализует, Frontend интегрируется строго п�
 - **Маппинг статусов провайдера** (SPEC §9 п.8): scheduled / not started → `SCHEDULED`; in play (таймы, перерыв, овертайм) → `LIVE`; finished (в т.ч. после овертайма / пенальти — победитель по итоговому результату провайдера) → `FINISHED` с `winner` и счётом; **cancelled / abandoned / awarded без результата → `CANCELLED`** (никто не выбывает; раунд с одними отменёнными матчами → `needsAdminDecision = true`).
   - **postponed / suspended:** если провайдер дал новое время и оно `≤ originalStartsAt + postponeGraceHours` (конфиг `packages/shared`, `48`; `originalStartsAt` записывается из текущего `startsAt` при первом переносе) — матч `SCHEDULED`, `startsAt` = новое время; если при этом новый `startsAt < Round.lockAt` — раунд получает `needsAdminDecision = true` (не закрывается и не рассчитывается до `postpone` админом). Иначе (позже порога или время неизвестно) → `CANCELLED`.
   - `overriddenBy`/`overriddenAt` синк не ставит; матч, ставший `CANCELLED` по синку, синк больше не меняет — вернуть может только админ через override. Таблица кодов API-Sports → статус — константа в `packages/shared`, покрыта unit-тестом (в т.ч. граница ровно 48 ч).
+- **Снимок провайдера и история синка (GGG-117).** Каждое применение фикстуры (синк, импорт, ежедневный импорт, sync соревнования, resync, симулятор — общий код `syncFixtures`):
+  - обновляет снимок `Match.providerStatus`, `providerStartsAt`, `providerWinner`, `providerHomeScore`, `providerAwayScore` (+ `providerSyncedAt = Clock.now()`, только если снимок изменился) — **для всех** матчей, включая пропускаемые (`overriddenAt`, `SETTLED`-раунд, отменён синком). Снимок не влияет на игру; изменение только снимка не считается `updated` и не пишет `MatchSyncLog`;
+  - метаданные `competitionId` (по `Competition` с тем же `provider` и `externalId = competitionExternalId` фикстуры; соревнования нет в БД — не меняется), `season`, `stage`, `venue` (если провайдер дал не `null`) — пишутся как и прочие поля матча; у пропускаемых матчей — тоже (без `MatchSyncLog`), игровые поля пропускаемых матчей не меняются;
+  - при `created` / `updated` пишет `MatchSyncLog` (`kind`, `trigger`, `changes: { поле: { from, to } }` по полям `status`, `winner`, `homeScore`, `awayScore`, `startsAt`, `originalStartsAt`, `league`, `home`, `away`, логотипы, `competitionId`, `season`, `stage`, `venue`; при `CREATED` — `from = null`) в той же транзакции, что и изменение. Повтор того же снимка ничего не пишет (идемпотентно).
+  - `ProviderFixture` расширяется полями `competitionExternalId?`, `season?`, `stage?`, `venue?`; `SportsProvider` — методами `searchCompetitions({ sport, country?, name?, type? })`, `getCompetition(sport, externalId)` (с текущим сезоном) и `fetchCompetitionFixtures({ sport, competitionExternalId, season, from, to })` (API-Football: `/fixtures?league&season&from&to`, API-Basketball: `/games?league&season` с фильтром окна — по 1 запросу). Реализуются в `ApiSportsProvider` и `FakeSportsProvider`.
+- **Ежедневный импорт соревнований (GGG-117, SPEC §10.3).** Повторяемая задача BullMQ `competitions-import` раз в сутки (03:00 UTC реального времени; окно и «сегодня» — по `Clock`). Для каждого `Competition` с `isTracked = true` активного провайдера (порядок: `lastSyncedAt` ↑, `null` первыми — при нехватке квоты соревнования чередуются): `currentSeason = null` → запросить текущий сезон у провайдера; затем `fetchCompetitionFixtures` за `currentSeason` в окне `[now − 7 д, now + 30 д]` и `syncFixtures(create: true)` (триггер `DAILY_IMPORT`). Успех — `lastSyncedAt = now`, `lastSyncError = null`; сбой провайдера — `lastSyncError = "PROVIDER_ERROR"`, переход к следующему; квота исчерпана — обработка прекращается, необработанным `lastSyncError = "PROVIDER_QUOTA_EXHAUSTED"`. Админ-журнал не пишет. Повтор в те же сутки ничего не меняет (идемпотентно). Синк живых/сегодняшних матчей (выше) остаётся каждые 5–10 мин.
+- **Набор соревнований по умолчанию (GGG-117, SPEC §10.2).** При старте воркера — идемпотентный create-only upsert по `(provider, externalId)` из константы `DEFAULT_COMPETITIONS` (`packages/shared`) для активного провайдера: существующие строки (в т.ч. с `isTracked = false`) не меняются, новые создаются с `isTracked = true`, `currentSeason = null`. Запросов к провайдеру не делает. API-Sports (id лиг сверить с `/leagues?id=` при реализации): футбол — `39` Premier League, `140` La Liga, `135` Serie A, `78` Bundesliga, `61` Ligue 1, `2` UEFA Champions League, `3` UEFA Europa League, `848` UEFA Europa Conference League; баскетбол — `12` NBA, `120` EuroLeague. Fake (staging/preview) — `fake-epl`, `fake-ucl`, `fake-nba` (как в `seed`).
+- **Квота провайдера (GGG-117, SPEC §10.4).** Конфиг `packages/shared` (Zod, fail-fast): `API_SPORTS_DAILY_BUDGET` (целое ≥ 1, по умолчанию `100`) и `API_SPORTS_QUOTA_RESERVE` (целое ≥ 0, по умолчанию `20`, строго меньше бюджета) — на **каждое** имя провайдера (`api-sports:football`, `api-sports:basketball`, `fake`) отдельно. Перед каждым HTTP-запросом (у fake — каждым вызовом метода провайдера) атомарно увеличивается `ProviderUsage.requests` за (provider, UTC-сутки `Clock.now()`), только если `requests` меньше лимита: для синка живых матчей и `simulator/provider/sync` — `budget`, для остального (каталог, track, sync соревнования, resync, импорт, ежедневный импорт) — `budget − reserve`; `remainingReported = 0` за сегодня — тоже исчерпано. Не увеличилось — запрос не выполняется, ошибка `PROVIDER_QUOTA_EXHAUSTED` (HTTP-эндпоинты — 429; воркер синка пропускает итерацию с записью в лог). После ответа API-Sports сохраняется заголовок `x-ratelimit-requests-remaining` в `remainingReported`. Покрыто unit-тестом (граница лимита, резерв, параллельные инкременты).
 - **Закрытие приёма** прогнозов в `lockAt` (раунд → `LOCKED`), время — по `Clock`. Если все матчи раунда `CANCELLED` — `needsAdminDecision = true`. Раунд, уже имеющий `needsAdminDecision = true` из-за переноса матча раньше `lockAt`, не закрывается. Если турнир раунда `OPEN` — в той же транзакции турнир → `RUNNING`. Раунды турниров `DRAFT`/`FINISHED` не обрабатываются.
 - **Расчёт раунда** после завершения всех его не отменённых матчей (раунд → `SETTLED`, выбывание); раунд с `needsAdminDecision = true` не рассчитывается и никого не выбивает. Все задачи идемпотентны.
 - Правило расчёта (SPEC §2.2): по каждому `ALIVE`-участию берутся все не `CANCELLED` матчи раунда; нет прогноза хотя бы на один — `ELIMINATED` (пропуск = выбытие); хотя бы один `pick ≠ winner` — `ELIMINATED`; иначе остаётся `ALIVE`. Выбывшим: `eliminatedInRound = Round.index`, `eliminationReason = ROUND`. `skillScore` на выбывание не влияет. Покрывается unit-тестами Vitest (AGENTS §8).
