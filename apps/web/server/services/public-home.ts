@@ -7,6 +7,8 @@ import {
   type PublicLeaderboardTopResponse,
   type PublicNextDeadlineResponse,
   type PublicResultsResponse,
+  type PublicRunningTournamentsQuery,
+  type PublicRunningTournamentsResponse,
   type PublicStatsResponse,
   type PublicUpcomingQuery,
   type PublicResultsQuery,
@@ -326,5 +328,86 @@ export function getLeaderboardTop(deps: ServiceDeps): Promise<PublicLeaderboardT
         items: lb.items.map(({ userId: _userId, ...row }) => row),
       };
     },
+  );
+}
+
+// ---------- running tournaments (GGG-162) ----------
+export function getRunningTournaments(
+  deps: ServiceDeps,
+  q: PublicRunningTournamentsQuery,
+): Promise<PublicRunningTournamentsResponse> {
+  return cached(
+    deps.clock,
+    `tournaments-running:${q.limit}`,
+    PUBLIC_CACHE_TTL_SECONDS.tournamentsRunning,
+    async () => {
+      const now = deps.clock.now();
+      const tournaments = await deps.db.tournament.findMany({
+        where: { status: 'RUNNING' },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          sport: true,
+          startAt: true,
+          prizePool: true,
+          rounds: {
+            where: { status: 'PENDING', lockAt: { gt: now } },
+            select: { lockAt: true },
+            orderBy: { lockAt: 'asc' },
+            take: 1,
+          },
+        },
+      });
+      if (tournaments.length === 0) return { items: [] };
+      const ids = tournaments.map((t) => t.id);
+      const [totals, alives] = await Promise.all([
+        deps.db.entry.groupBy({
+          by: ['tournamentId'],
+          where: { tournamentId: { in: ids } },
+          _count: { _all: true },
+        }),
+        deps.db.entry.groupBy({
+          by: ['tournamentId'],
+          where: { tournamentId: { in: ids }, status: 'ALIVE' },
+          _count: { _all: true },
+        }),
+      ]);
+      const total = new Map(totals.map((c) => [c.tournamentId, c._count._all]));
+      const alive = new Map(alives.map((c) => [c.tournamentId, c._count._all]));
+      const rows = tournaments.map((t) => ({
+        id: t.id,
+        slug: t.slug,
+        name: t.name,
+        sport: t.sport,
+        status: 'RUNNING' as const,
+        startAt: t.startAt,
+        prizePool: money(t.prizePool),
+        asset: PRIZE_ASSET,
+        aliveCount: alive.get(t.id) ?? 0,
+        totalCount: total.get(t.id) ?? 0,
+        nextLock: t.rounds[0]?.lockAt ?? null,
+      }));
+      // nextLockAt ↑ (null — в конце), startAt ↓, id ↑.
+      rows.sort(
+        (a, b) =>
+          (a.nextLock === null ? 1 : 0) - (b.nextLock === null ? 1 : 0) ||
+          (a.nextLock && b.nextLock ? a.nextLock.getTime() - b.nextLock.getTime() : 0) ||
+          b.startAt.getTime() - a.startAt.getTime() ||
+          a.id.localeCompare(b.id),
+      );
+      return {
+        items: rows.slice(0, q.limit).map(({ nextLock, startAt, ...r }) => ({
+          ...r,
+          startAt: iso(startAt),
+          nextLockAt: nextLock ? iso(nextLock) : null,
+        })),
+      };
+    },
+    // Элемент с прошедшим nextLockAt из кеша не отдаём (§4.1).
+    (v, now) =>
+      v.items.every(
+        (i) => i.nextLockAt === null || new Date(i.nextLockAt).getTime() > now.getTime(),
+      ),
   );
 }

@@ -3,12 +3,14 @@ import {
   publicLeaderboardTopResponseSchema,
   publicNextDeadlineResponseSchema,
   publicResultsResponseSchema,
+  publicRunningTournamentsResponseSchema,
   publicStatsResponseSchema,
   publicUpcomingResponseSchema,
 } from '@kiskis/shared';
 import { GET as upcoming } from '@/app/api/public/matches/upcoming/route';
 import { GET as results } from '@/app/api/public/matches/results/route';
 import { GET as nextDeadline } from '@/app/api/public/next-deadline/route';
+import { GET as running } from '@/app/api/public/tournaments/running/route';
 import { GET as stats } from '@/app/api/public/stats/route';
 import { GET as top } from '@/app/api/public/leaderboard/top/route';
 import { clearPublicCache } from '@/server/public-cache';
@@ -52,6 +54,7 @@ describe.skipIf(!hasDb)('GET /api/public/* (§4.1)', () => {
       [nextDeadline, 'next-deadline'],
       [stats, 'stats'],
       [top, 'leaderboard/top'],
+      [running, 'tournaments/running'],
     ] as const) {
       for (const user of [null, banned.id]) {
         const res = await get(h, p, user);
@@ -256,5 +259,57 @@ describe.skipIf(!hasDb)('GET /api/public/* (§4.1)', () => {
     void f1;
     const s = await (await get(stats, 'stats')).json();
     expect(s.featuredTournamentId).toBe(f2.id);
+  });
+
+  it('tournaments/running: только RUNNING, порядок, nextLockAt, счётчики, без лишних полей', async () => {
+    const soon = await mkGame({
+      round: { lockAt: at(2 * H) },
+      tournament: { status: 'RUNNING', prizePool: '50.00' },
+    });
+    const later = await mkGame({ round: { lockAt: at(5 * H) }, tournament: { status: 'RUNNING' } });
+    const noLock = await mkTournament({ status: 'RUNNING' });
+    await mkRound(noLock.id, { index: 1, lockAt: at(-H) }); // закрыт — nextLockAt null
+    await mkGame({ tournament: { status: 'OPEN' } });
+    await mkGame({ tournament: { status: 'DRAFT' } });
+    await mkGame({ tournament: { status: 'FINISHED' } });
+    const u1 = await mkUser();
+    const u2 = await mkUser();
+    await mkEntry(u1.id, soon.tournament.id, 'ALIVE');
+    await mkEntry(u2.id, soon.tournament.id, 'ELIMINATED');
+
+    const body = publicRunningTournamentsResponseSchema.parse(
+      await (await get(running, 'tournaments/running')).json(),
+    );
+    expect(body.items.map((i) => i.id)).toEqual([
+      soon.tournament.id,
+      later.tournament.id,
+      noLock.id,
+    ]);
+    expect(body.items[0]).toMatchObject({
+      status: 'RUNNING',
+      prizePool: '50.00',
+      asset: 'USDT',
+      aliveCount: 1,
+      totalCount: 2,
+      nextLockAt: at(2 * H).toISOString(),
+    });
+    expect(body.items[2]!.nextLockAt).toBeNull();
+
+    const lim = await (await get(running, 'tournaments/running?limit=1')).json();
+    expect(lim.items).toHaveLength(1);
+    expectError(await get(running, 'tournaments/running?limit=13'), 400, 'VALIDATION_ERROR');
+    expectError(await get(running, 'tournaments/running?x=1'), 400, 'VALIDATION_ERROR');
+  });
+
+  it('tournaments/running: пусто — 200 { items: [] }; закрытый раунд не отдаётся из кеша', async () => {
+    expect(await (await get(running, 'tournaments/running')).json()).toEqual({ items: [] });
+    const g = await mkGame({ tournament: { status: 'RUNNING' } });
+    clearPublicCache();
+    const first = await (await get(running, 'tournaments/running')).json();
+    expect(first.items[0].id).toBe(g.tournament.id);
+    expect(first.items[0].nextLockAt).not.toBeNull();
+    clock.set(at(2 * H + 1000));
+    const second = await (await get(running, 'tournaments/running')).json();
+    expect(second.items[0].nextLockAt).toBeNull();
   });
 });
