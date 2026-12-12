@@ -101,7 +101,7 @@
 | Live tournaments | **открытый вопрос** | `/api/tournaments` требует вход (GGG-126). Гостю блок нужен: просим Architect публичный список RUNNING-турниров (id/slug, name, sport, startsAt, status, aliveCount, prizePool+asset, nextLockAt). До этого гость видит блок только после входа; для гостя блок заменяется на Next deadline + CTA |
 | Final CTA | сессия | гость → «Sign in», игрок → «Make your pick» при `item != null` |
 
-Требования: кэш ISR/SWR ≤30 с; для отсчёта нужен серверный «сейчас» (заголовок `Date` или `serverNow` — уточнить у Architect); без PII, имена только `publicName`; `eliminatedCount` — отдельное состояние «Counting…».
+Требования: кэш ISR/SWR ≤30 с; серверное «сейчас» для отсчётов — заголовок `X-Server-Now` (контракт §4.1); кэш — серверный, `Cache-Control: no-store`; без PII, имена только `publicName`; `eliminatedCount` — отдельное состояние «Counting…».
 
 ## i18n-ключи (новые, `landing.*`)
 `ticker.live`, `ticker.next`, `hero.facts.{alive,prize,tournaments}`, `results.counting`, `deadline.postponed`, `deadline.moreMatches`, `deadline.{title,round,makePick,changePick,closed,seePicks,out,empty}`, `countdown.{days,hours,minutes,seconds}`, `results.{title,wins,draw,playersOut,empty,all}`, `how.{step1,step2,step3}` (+Alt), `top.{title,empty,full}`, `trust.{prizes,fair,faq}`, `cta.final`. Новые ключи — только `messages/en.json`.
