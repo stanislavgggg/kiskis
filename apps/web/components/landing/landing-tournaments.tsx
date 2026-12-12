@@ -137,12 +137,9 @@ export function LandingTournaments() {
       error.code === 'UNAUTHENTICATED' ? (
         <Note testId="landing-guest">
           <p className="text-body-lg text-muted-foreground">{t('guestNote')}</p>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            <Link href="/signin" className="font-semibold text-primary hover:underline">
-              {tc('signIn')}
-            </Link>
-            {seeAll}
-          </div>
+          <Link href="/signin" className="font-semibold text-primary hover:underline">
+            {tc('signIn')}
+          </Link>
         </Note>
       ) : (
         <GridCell className="p-0">
