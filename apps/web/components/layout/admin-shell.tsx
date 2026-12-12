@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { signOut } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
@@ -71,8 +71,17 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
 export function AdminShell({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
+  // Radix-порталы (Dialog, Sheet, Toast, Popover) рендерятся в <body>, вне обёртки: тема админки
+  // дублируется на body, пока открыта админка (GGG-157). На странице игрока класса нет.
+  useEffect(() => {
+    document.body.classList.add('admin-theme');
+    return () => document.body.classList.remove('admin-theme');
+  }, []);
   return (
-    <div className="min-h-screen w-full max-w-full md:grid md:grid-cols-[240px_minmax(0,1fr)]">
+    <div
+      data-testid="admin-shell"
+      className="admin-theme min-h-screen w-full max-w-full bg-background text-foreground md:grid md:grid-cols-[var(--admin-sidebar-w)_minmax(0,1fr)]"
+    >
       <aside className="hidden border-r bg-card p-4 md:sticky md:top-0 md:flex md:h-screen md:flex-col">
         <Link href="/admin" className="mb-6 block px-3" aria-label={t('common.appName')}>
           <Wordmark name={t('common.appName')} />
