@@ -11,9 +11,9 @@ import {
   type MeResponse,
   type PatchMeBody,
 } from '@kiskis/shared';
-import { CheckCircle2, Clock, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Wallet, XCircle } from 'lucide-react';
 import { Badge, StatusBadge } from '@/components/ui/badge';
-import { DataLabel, GridCell, GridRow, LineGrid } from '@/components/ui/grid';
+import { GridCell, GridRow, LineGrid } from '@/components/ui/grid';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
@@ -100,6 +100,11 @@ function ProfileForm({
           maxLength={isName ? 24 : undefined}
           disabled={disabled}
         />
+        {isName ? (
+          <span className="text-xs text-muted-foreground" data-testid="public-name-hint">
+            {t('publicNameHint')}
+          </span>
+        ) : null}
         <span className={invalid ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
           {invalid
             ? isName
@@ -134,6 +139,7 @@ export function ProfileView() {
   const locale = useLocale();
   const { data: me, error, loading, reload } = useApi('/api/me', meResponseSchema);
   const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState('overview');
 
   if (loading && !me) return <ListSkeleton rows={3} />;
   if (error && !me) {
@@ -208,7 +214,7 @@ export function ProfileView() {
           <GridCell
             role="status"
             data-testid="banned-notice"
-            className="flex items-center gap-2 border-destructive/40 bg-destructive/10 text-sm text-destructive md:p-5"
+            className="flex items-center gap-2 border border-destructive bg-destructive/10 text-sm text-destructive md:p-5"
           >
             <XCircle aria-hidden className="h-4 w-4 shrink-0" />
             {t('bannedNotice')}
@@ -221,7 +227,29 @@ export function ProfileView() {
         ) : null}
       </LineGrid>
 
-      <Tabs defaultValue="overview">
+      {needsWallet ? (
+        <div
+          role="status"
+          data-testid="wallet-needed"
+          className="flex flex-col gap-3 border border-warning bg-warning/10 p-4 text-sm text-warning sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span className="flex items-center gap-2">
+            <Wallet aria-hidden className="h-5 w-5 shrink-0" />
+            {t('walletNeeded')}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full sm:w-auto"
+            onClick={() => setTab('wallet')}
+            data-testid="wallet-needed-action"
+          >
+            {t('walletNeededAction')}
+          </Button>
+        </div>
+      ) : null}
+
+      <Tabs value={tab} onValueChange={setTab}>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <TabsList>
             <TabsTrigger value="overview" data-testid="tab-overview">
@@ -299,17 +327,14 @@ export function ProfileView() {
           <div className="flex flex-col gap-6" data-testid="wallet-section">
             <LineGrid className="grid-cols-1">
               <GridCell className="flex flex-col gap-4">
-                <div className="flex flex-col gap-1">
-                  <DataLabel>{t('wallet')}</DataLabel>
-                  <p className="break-all font-mono text-sm" data-testid="wallet-address">
-                    {me.walletAddress ?? t('walletNotSet')}
+                {me.walletAddress ? (
+                  <p
+                    className="break-all font-mono text-sm text-muted-foreground"
+                    data-testid="wallet-address"
+                  >
+                    {me.walletAddress}
                   </p>
-                  {needsWallet ? (
-                    <p className="text-sm text-warning" data-testid="wallet-needed">
-                      {t('walletNeeded')}
-                    </p>
-                  ) : null}
-                </div>
+                ) : null}
                 <ProfileForm me={me} kind="wallet" disabled={me.isBanned} onSaved={reload} />
               </GridCell>
             </LineGrid>
@@ -356,7 +381,7 @@ export function ProfileView() {
       </Tabs>
 
       <Button
-        variant="outline"
+        variant="secondary"
         className="w-full sm:w-auto sm:self-start"
         onClick={() => signOut({ callbackUrl: '/signin' })}
         data-testid="sign-out"

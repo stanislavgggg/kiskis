@@ -126,8 +126,8 @@ test.describe('E2E-07 очередь выплат', () => {
     const { users: U, payouts } = seeded.ids;
     const player = await playerPage(U.p8);
     await player.goto('/profile');
-    await player.getByTestId('tab-wallet').click();
     await expect(player.getByTestId('wallet-needed')).toBeVisible();
+    await player.getByTestId('wallet-needed-action').click();
     await player.getByTestId('wallet-input').fill(WALLET);
     await player.getByTestId('wallet-save').click();
     await expect(player.getByText(en.profile.profileSaved).first()).toBeVisible();
