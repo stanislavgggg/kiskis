@@ -119,6 +119,10 @@
     "pickedCorrect": "Correct",
     "pickedWrong": "Missed",
     "yourPick": "Your pick: {pick}",
+    "colMatch": "Match",
+    "colScore": "Score",
+    "colYourPick": "Your pick",
+    "colResult": "Result",
     "finalScore": "Final {home}–{away}",
     "vs": "vs",
     "winnerHome": "Home won",
@@ -162,6 +166,7 @@
     "colRounds": "Rounds",
     "colCorrect": "Correct",
     "colExact": "Exact",
+    "colStatus": "Status",
     "you": "you",
     "loadMore": "Load more",
     "noTournamentsTitle": "No tournaments to rank yet"

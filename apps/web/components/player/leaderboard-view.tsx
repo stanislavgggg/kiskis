@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   leaderboardResponseSchema,
+  meResponseSchema,
   tournamentListResponseSchema,
   type LeaderboardResponse,
 } from '@kiskis/shared';
@@ -27,7 +28,7 @@ import { OfflineBanner } from './offline-banner';
 
 type Row = LeaderboardResponse['items'][number];
 
-function Board({ tournamentId }: { tournamentId: string }) {
+function Board({ tournamentId, meId }: { tournamentId: string; meId: string | null }) {
   const t = useTranslations('leaderboard');
   const ts = useTranslations('status');
   const [rows, setRows] = useState<Row[]>([]);
@@ -81,7 +82,7 @@ function Board({ tournamentId }: { tournamentId: string }) {
     }
   };
 
-  if (loading && rows.length === 0) return <ListSkeleton rows={4} />;
+  if (loading && rows.length === 0) return <ListSkeleton rows={8} />;
   if (error && rows.length === 0) {
     return (
       <ApiErrorView
@@ -101,23 +102,43 @@ function Board({ tournamentId }: { tournamentId: string }) {
       ) : null}
       <Table>
         <TableHeader>
-          <TableRow>
-            <TableHead className="w-10">{t('colRank')}</TableHead>
-            <TableHead>{t('colPlayer')}</TableHead>
-            <TableHead className="text-right">{t('colRounds')}</TableHead>
-            <TableHead className="text-right">{t('colCorrect')}</TableHead>
-            <TableHead className="text-right">{t('colExact')}</TableHead>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="label-data w-16">{t('colRank')}</TableHead>
+            <TableHead className="label-data">{t('colPlayer')}</TableHead>
+            <TableHead className="label-data text-right">{t('colCorrect')}</TableHead>
+            <TableHead className="label-data text-right">{t('colRounds')}</TableHead>
+            <TableHead className="label-data text-right">{t('colExact')}</TableHead>
+            <TableHead className="label-data">{t('colStatus')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((r) => (
-            <TableRow key={r.userId} data-testid="leaderboard-row" data-status={r.status}>
-              <TableCell className="tabular-nums">{r.position}</TableCell>
-              <TableCell>
-                <div className="flex flex-col gap-1">
+          {rows.map((r) => {
+            const mine = meId !== null && r.userId === meId;
+            return (
+              <TableRow
+                key={r.userId}
+                data-testid="leaderboard-row"
+                data-status={r.status}
+                data-me={mine ? 'true' : undefined}
+                className={mine ? 'bg-olive' : undefined}
+              >
+                <TableCell
+                  className={`tabular-nums ${r.position <= 3 ? 'text-3xl font-bold text-primary' : ''} ${mine ? 'border-l-2 border-l-primary' : ''}`}
+                >
+                  {r.position}
+                </TableCell>
+                <TableCell>
                   <span className="font-semibold" data-testid="leaderboard-name">
                     {r.publicName}
                   </span>
+                  {mine ? (
+                    <span className="ml-2 text-xs text-muted-foreground">({t('you')})</span>
+                  ) : null}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{r.correctPicks}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.roundsPassed}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.exactSkillScores}</TableCell>
+                <TableCell>
                   <StatusBadge
                     status={r.status}
                     label={ts(
@@ -129,13 +150,10 @@ function Board({ tournamentId }: { tournamentId: string }) {
                     )}
                     className="w-fit"
                   />
-                </div>
-              </TableCell>
-              <TableCell className="text-right tabular-nums">{r.roundsPassed}</TableCell>
-              <TableCell className="text-right tabular-nums">{r.correctPicks}</TableCell>
-              <TableCell className="text-right tabular-nums">{r.exactSkillScores}</TableCell>
-            </TableRow>
-          ))}
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
       {error ? <ApiErrorView error={error} title={t('loadErrorTitle')} onRetry={loadMore} /> : null}
@@ -153,6 +171,8 @@ export function LeaderboardView() {
   const t = useTranslations('leaderboard');
   const params = useSearchParams();
   const list = useApi('/api/tournaments', tournamentListResponseSchema);
+  const me = useApi('/api/me', meResponseSchema);
+  const meId = me.data?.id ?? null;
   const [selected, setSelected] = useState<string | null>(params.get('t'));
 
   const items = list.data?.items ?? [];
@@ -176,7 +196,7 @@ export function LeaderboardView() {
             data-testid="tournament-select"
             value={effective ?? ''}
             onChange={(e) => setSelected(e.target.value)}
-            className="min-h-touch rounded-lg border border-input bg-card px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-touch rounded-none border border-input bg-card px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {items.map((i) => (
               <option key={i.id} value={i.id}>
@@ -186,7 +206,7 @@ export function LeaderboardView() {
           </select>
         </label>
       ) : null}
-      {effective ? <Board key={effective} tournamentId={effective} /> : null}
+      {effective ? <Board key={effective} tournamentId={effective} meId={meId} /> : null}
     </div>
   );
 }
