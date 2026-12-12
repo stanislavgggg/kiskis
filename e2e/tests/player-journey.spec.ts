@@ -222,7 +222,6 @@ test.describe('E2E-10 экран турнира и Profile', () => {
     await expect(page.getByTestId('profile-page')).toBeVisible();
     await expect(page.getByTestId('public-name')).toContainText('Player-');
     await expect(page.getByTestId('stat-played')).toBeVisible();
-    await page.getByTestId('tab-picks').click();
     await expect(page.getByTestId('entries-section')).toContainText(en.status.alive);
     await page.getByTestId('edit-profile').click();
     const nick = 'E2E_Nick' + Math.floor(Math.random() * 1000);

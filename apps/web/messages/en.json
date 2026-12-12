@@ -239,9 +239,12 @@
     "editProfile": "Edit profile",
     "tabOverview": "Overview",
     "tabWallet": "Wallet",
-    "tabPicks": "Pick history",
-    "statPlayed": "{count, plural, one {tournament played} other {tournaments played}}",
-    "statBreakdown": "{alive} still in · {out} out"
+    "saveWallet": "Save wallet",
+    "noEntriesBody": "Join one and it will show up here.",
+    "statPlayed": "Tournaments",
+    "statAlive": "Still in",
+    "statWon": "Won",
+    "statOut": "Out"
   },
   "admin": {
     "nav": {

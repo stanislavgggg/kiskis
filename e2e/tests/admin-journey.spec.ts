@@ -128,9 +128,8 @@ test.describe('E2E-07 очередь выплат', () => {
     await player.goto('/profile');
     await player.getByTestId('tab-wallet').click();
     await expect(player.getByTestId('wallet-needed')).toBeVisible();
-    await player.getByTestId('edit-profile').click();
     await player.getByTestId('wallet-input').fill(WALLET);
-    await player.getByTestId('profile-save').click();
+    await player.getByTestId('wallet-save').click();
     await expect(player.getByText(en.profile.profileSaved).first()).toBeVisible();
     await player.reload();
     await player.getByTestId('tab-wallet').click();
