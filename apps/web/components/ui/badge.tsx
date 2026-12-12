@@ -14,6 +14,8 @@ const badgeVariants = cva(
         danger: 'border-destructive/40 bg-destructive/10 text-destructive',
         warning: 'border-warning/40 bg-warning/10 text-warning',
         info: 'border-info/40 bg-info/10 text-info',
+        // Призы/бонусы — единственное место для gold.
+        gold: 'border-gold/40 bg-gold/10 text-gold',
         winner: 'border-primary/60 bg-primary/15 text-primary shadow-glow',
       },
     },
@@ -26,6 +28,16 @@ export interface BadgeProps
 
 export function Badge({ className, variant, ...props }: BadgeProps) {
   return <span className={cn(badgeVariants({ variant }), className)} {...props} />;
+}
+
+/** LIVE — статичный (без пульса): турнир идёт. Статус = иконка-точка + текст. */
+export function LiveBadge({ label, className }: { label: string; className?: string }) {
+  return (
+    <Badge variant="success" className={className} data-testid="live-badge">
+      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-success" />
+      {label}
+    </Badge>
+  );
 }
 
 export type PlayerStatus = 'ALIVE' | 'ELIMINATED' | 'WINNER';

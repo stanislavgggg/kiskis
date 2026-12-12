@@ -9,7 +9,9 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-lime-400',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-accent',
+        // Вторичная: плоская поверхность + тонкая линия (без glass/blur).
+        secondary:
+          'border border-line-strong bg-secondary text-secondary-foreground hover:bg-accent',
         outline: 'border border-input bg-transparent hover:bg-accent',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',

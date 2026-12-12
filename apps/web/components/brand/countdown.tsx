@@ -30,7 +30,7 @@ export function Countdown({ lockAt, now, lockedLabel, className }: CountdownProp
   const tone = locked
     ? 'text-muted-foreground'
     : remaining < 300
-      ? 'text-destructive animate-pulse-lock'
+      ? 'text-destructive'
       : remaining < 3600
         ? 'text-warning'
         : 'text-muted-foreground';
@@ -39,7 +39,7 @@ export function Countdown({ lockAt, now, lockedLabel, className }: CountdownProp
       role="timer"
       aria-live="off"
       data-state={locked ? 'locked' : 'open'}
-      className={cn('font-mono text-sm tabular-nums', tone, className)}
+      className={cn('text-sm tabular-nums', tone, className)}
     >
       {locked ? lockedLabel : formatRemaining(remaining)}
     </span>

@@ -6,7 +6,7 @@ import type { Config } from 'tailwindcss';
  * CSS-переменные (см. tokens.json -> shadcnVars) кладутся в globals.css:
  *   :root { dark-значения }  .light { light-значения }
  * Тёмная тема — по умолчанию, поэтому :root содержит тёмную палитру.
- * Шрифты: next/font подставляет --font-sans (Inter) и --font-mono (JetBrains Mono).
+ * Шрифт: Inter через next/font (--font-sans). Моно — системный, только для адресов/кодов; числа — `tabular-nums`.
  */
 const hsl = (v: string) => `hsl(var(${v}) / <alpha-value>)`;
 
@@ -21,7 +21,8 @@ const preset: Partial<Config> = {
     },
     extend: {
       colors: {
-        border: hsl('--border'),
+        line: { DEFAULT: 'var(--line)', strong: 'var(--line-strong)' },
+        border: 'var(--line)',
         input: hsl('--input'),
         ring: hsl('--ring'),
         background: hsl('--background'),
@@ -33,16 +34,19 @@ const preset: Partial<Config> = {
         accent: { DEFAULT: hsl('--accent'), foreground: hsl('--accent-foreground') },
         popover: { DEFAULT: hsl('--popover'), foreground: hsl('--popover-foreground') },
         card: { DEFAULT: hsl('--card'), foreground: hsl('--card-foreground') },
+        dim: hsl('--dim'),
+        gold: hsl('--gold'),
         success: hsl('--success'),
         warning: hsl('--warning'),
         info: hsl('--info'),
+        // Нейтрали обсидиан (GGG-84). Имена graphite-* сохранены для совместимости.
         graphite: {
-          950: '#0A0C0F',
-          900: '#0E1013',
-          850: '#16191E',
-          800: '#1D2127',
-          700: '#2A3039',
-          600: '#3A414B',
+          950: '#07080A',
+          900: '#07080A',
+          850: '#111318',
+          800: '#161920',
+          700: '#1C2028',
+          600: '#2A303A',
           500: '#66707E',
           400: '#9AA3AF',
           300: '#C3C9D1',
@@ -50,12 +54,12 @@ const preset: Partial<Config> = {
           100: '#F2F4F7',
         },
         lime: {
-          700: '#5E8A0B',
-          600: '#86BC16',
-          500: '#B6F23A',
-          400: '#C8F76A',
-          300: '#DCFA9C',
-          200: '#EEFDD0',
+          700: '#4F7208',
+          600: '#7FA812',
+          500: '#C8F53B',
+          400: '#D6F76A',
+          300: '#E3FA97',
+          200: '#F0FDCB',
         },
       },
       borderRadius: {
@@ -66,13 +70,13 @@ const preset: Partial<Config> = {
       },
       fontFamily: {
         sans: ['var(--font-sans)', 'Inter', 'system-ui', 'sans-serif'],
-        mono: ['var(--font-mono)', 'JetBrains Mono', 'ui-monospace', 'monospace'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       boxShadow: {
         sm: '0 1px 2px rgba(0,0,0,.4)',
         md: '0 4px 12px rgba(0,0,0,.45)',
         lg: '0 12px 32px rgba(0,0,0,.55)',
-        glow: '0 0 0 1px rgba(182,242,58,.5), 0 0 24px rgba(182,242,58,.18)',
+        glow: '0 0 0 1px rgba(200,245,59,.5), 0 0 24px rgba(200,245,59,.16)',
       },
       minHeight: { touch: '44px' },
       minWidth: { touch: '44px' },

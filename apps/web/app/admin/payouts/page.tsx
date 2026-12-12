@@ -103,7 +103,7 @@ export default function AdminPayoutsPage() {
                 <TableCell className="max-w-[14rem] truncate font-mono text-xs">
                   {p.walletAddress}
                 </TableCell>
-                <TableCell className="font-mono tabular-nums">
+                <TableCell className="tabular-nums">
                   {p.amount} {p.asset}
                 </TableCell>
                 <TableCell>

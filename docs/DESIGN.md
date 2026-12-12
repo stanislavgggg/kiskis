@@ -12,55 +12,51 @@
 - **Free-to-play всегда видно:** в футере и на Rules — «Free to play. No purchases. Prizes are provided by LastPick.»
 - **Язык:** только `en`, но все строки — ключи next-intl (§9 ниже). Не хардкодить текст в компонентах, не делать ширину «впритык» под английский (запас +30 % для будущих языков).
 
-## 2. Цвет
-Тёмная тема — по умолчанию (`:root`), светлая — опциональный класс `.light` (в MVP переключателя нет; токены готовы).
+## 2. Цвет (GGG-82.1: obsidian + один акцент)
+Тёмная тема — по умолчанию (`:root`), светлая — опциональный `.light` (переключателя в MVP нет). Источник: `docs/design/tokens.json`; CSS-переменные — `apps/web/app/globals.css`.
 
-### 2.1 Графит (нейтрали)
-| Токен | HEX | Назначение |
-|---|---|---|
-| graphite-950 | #0A0C0F | Фон под модалками/оверлей |
-| graphite-900 | #0E1013 | `--background` |
-| graphite-850 | #16191E | `--card`, `--popover` |
-| graphite-800 | #1D2127 | `--secondary`, `--muted`, hover-карточки |
-| graphite-700 | #2A3039 | `--border` |
-| graphite-600 | #3A414B | Разделители, скелетоны |
-| graphite-500 | #66707E | `--input` (граница полей, ≥3:1) |
-| graphite-400 | #9AA3AF | `--muted-foreground` |
-| graphite-300/200/100 | #C3C9D1 / #DDE1E6 / #F2F4F7 | Текст; 100 = `--foreground` |
+### 2.1 Поверхности, линии, текст
+| Токен | Значение | Tailwind | Назначение |
+|---|---|---|---|
+| bg | #07080A | `bg-background` | Фон страницы |
+| surface-1 | #111318 | `bg-card` | Карточки, шапка |
+| surface-2 | #161920 | `bg-secondary` / `bg-muted` / `bg-popover` | Поля, вторичные кнопки, popover |
+| surface-3 | #1C2028 | `bg-accent` | Hover, выбранная строка |
+| line | rgba(255,255,255,.07) | `border` / `border-line` | Декоративные разделители/границы карточек |
+| line-strong | rgba(255,255,255,.12) | `border-line-strong` | Границы вторичных кнопок, пилюль |
+| input | #66707E | `border-input` | Границы интерактивных полей (≥3:1, WCAG 1.4.11) |
+| foreground | #F2F4F7 | `text-foreground` | Основной текст |
+| muted | #9AA3AF | `text-muted-foreground` | Вторичный текст |
+| dim | #66707E | `text-dim` | Только декор/неинформативные подписи (4.0:1 — **не** для значимого текста) |
+Старые имена `graphite-*` оставлены как алиасы на новые значения (совместимость).
 
-### 2.2 Лайм (акцент)
-`lime-500 #B6F23A` = `--primary` и `--ring`; 400 (hover), 300/200 (подсветки), 600/700 — для светлой темы и текста лаймом на светлом фоне. Текст поверх лайма — только `graphite-900`.
-Лайм используется для: главного CTA, выбранного исхода, WINNER, активной вкладки, фокуса. Не более одного лаймового CTA на экран.
+### 2.2 Акцент (один) и gold
+- **lime #C8F53B** = `--primary`/`--ring`; текст на лайме **#090B0E**. Hover — `lime-400` #D6F76A. Используется для: главного CTA, выбранного исхода, WINNER, активной вкладки/пункта навигации, фокуса. Не более одного lime-CTA на экран. Никаких фиолетовых/синих градиентов, никаких градиентов там, где работает плоский цвет (единственный градиент — фон hero-ассета).
+- **gold #E6B965** (`text-gold`, `Badge variant="gold"`) — **только** призы и бонусы (Prize pool, суммы выплат). Не для декора и статусов.
 
 ### 2.3 Семантика
-| Роль | HEX | Использование |
+success #34D399 (ALIVE, PAID, LIVE), danger #FF4D5E (ELIMINATED, ошибки), warning #FBBF24 (дедлайн <1 ч, PENDING), info #60A5FA (offline-баннер, нейтральные подсказки). Статус никогда не передаётся одним цветом: иконка/точка + текст. **LIVE — статичный бейдж** (зелёная точка без анимации), только для идущего турнира.
+
+### 2.4 Контраст WCAG AA (формула WCAG 2.1, проверено скриптом)
+| Пара | Контраст | Норма |
 |---|---|---|
-| success | #34D399 | ALIVE, «принято», PAID |
-| warning | #FBBF24 | Дедлайн близко (<1 ч), PENDING, флаг мультиакка |
-| danger | #F87171 | ELIMINATED, ошибки, бан, отмена |
-| info | #60A5FA | Нейтральные подсказки, offline-баннер, LIVE |
-
-Статус никогда не передаётся одним цветом: всегда иконка + текст (a11y).
-
-### 2.4 Контраст WCAG AA (рассчитан по формуле WCAG 2.1)
-| Пара | На `#0E1013` | На карточке `#16191E` | Норма |
-|---|---|---|---|
-| foreground #F2F4F7 | 17.3:1 | 16.0:1 | AAA |
-| muted #9AA3AF | 7.5:1 | 6.9:1 | AA/AAA |
-| lime #B6F23A (текст/иконки) | 14.3:1 | 13.2:1 | AAA |
-| success #34D399 | 9.9:1 | 9.2:1 | AAA |
-| warning #FBBF24 | 11.4:1 | 10.6:1 | AAA |
-| danger #F87171 | 6.9:1 | 6.4:1 | AA |
-| info #60A5FA | 7.5:1 | 6.9:1 | AA |
-| `graphite-900` на lime-500 (кнопка) | 14.3:1 | — | AAA |
-| `--input` #66707E граница (non-text) | ≈3.8:1 | — | ≥3:1 |
-Декоративная `--border` (#2A3039, ~1.5:1) не несёт смысла; интерактивные границы используют `--input`. Фокус: кольцо 2 px `--ring` + offset 2 px `--background`.
+| foreground #F2F4F7 на bg / surface-1 | 18.2 / ≈16.8 | AAA |
+| muted #9AA3AF на bg / surface-3 | 7.9 / 6.4 | AA+ |
+| lime #C8F53B на bg / surface-3 | 15.8 / 12.9 | AAA |
+| #090B0E на lime (кнопка) | 15.6 | AAA |
+| gold #E6B965 на surface-1 | 10.2 | AAA |
+| success #34D399 на surface-1 | 9.7 | AAA |
+| danger #FF4D5E на surface-1 / surface-3 | 5.7 / 5.0 | AA |
+| warning #FBBF24 на surface-1 | 11.1 | AAA |
+| info #60A5FA на surface-1 | 7.3 | AAA |
+| dim #66707E на bg / surface-1 | 4.0 / 3.7 | только non-text (≥3:1) |
+Фокус: кольцо 2 px `--ring` + offset 2 px `--background`. Интерактивные границы — `--input`, не `--line`.
 
 ## 3. Типографика
-- **Inter** (UI, display 700/800) и **JetBrains Mono** (счёт `2-0`, таймеры, адреса кошельков, коды) через `next/font/google`, `display: swap`, subset `latin`, переменные `--font-sans`, `--font-mono`. Фолбэк — `system-ui`.
-- Шкала: xs 12/16, sm 14/20, base 16/24, lg 18/28, xl 20/28, 2xl 24/32, 3xl 30/36, 4xl 36/40. Минимум для текста на мобиле — 14 px; поля ввода — 16 px (чтобы iOS не зумил).
-- Числа (таймер, счёт, KPI, позиция) — `font-mono` / `tabular-nums`.
-- Заголовки: H1 `3xl/800`, H2 `2xl/700`, H3 `lg/600`. Подписи — `sm`, `text-muted-foreground`.
+- **Inter** через `next/font/google` (`display: swap`, subset `latin`, `--font-sans`). Один шрифт; JetBrains Mono удалён (аудит: smell #1). Системный моно (`font-mono` → `ui-monospace`) — только для ID, IP, адресов кошельков, кода и аудит-лога в админке.
+- **Числа** (таймеры, призы, счётчики, места, счёт) — `tabular-nums` на Inter.
+- Шкала: xs 12/16, sm 14/20, base 16/24, lg 18/28, xl 20/28, 2xl 24/32, 3xl 30/36, 4xl 36/40. Минимум для текста на мобиле — 14 px; поля ввода — 16 px.
+- Заголовки: H1 `3xl/800`, H2 `2xl/700`, H3 `lg/600`. Подписи — `sm`, `text-muted-foreground`. **Нет uppercase+tracking «бровей»** над заголовками.
 
 ## 4. Отступы, радиусы, тени, слои
 - Сетка 4 px; шкала Tailwind (1=4px … 24=96px). Отступ контейнера: 16 px (mobile), 24 px (md+). Вертикальный ритм карточек — `gap-3` (12), секций — `gap-6` (24).
@@ -71,7 +67,7 @@
 
 ## 5. Брейкпоинты (mobile-first)
 `base` 0–479 (проектируем здесь), `sm` 480, `md` 768 (планшет: 2 колонки, админка получает боковое меню), `lg` 1024 (десктоп: таблицы, 3 колонки турниров), `xl` 1280. Контейнер игрока max 640 px по центру на ≥md (игра — «колонка»); админка — до 1200 px.
-Навигация игрока: нижний таб-бар (Tournaments, Leaderboard, Rules) + аватар/Profile в верхнем хедере; ≥md — горизонтальное верхнее меню. Админка: <md — drawer (burger), ≥md — боковая панель 240 px.
+Навигация игрока: шапка — вордмарк, справа «Sign in» (гость) или аватар-инициал → Profile; ≥md в шапке меню Tournaments / Leaderboard / Rules, <md — нижний таб-бар. Пункт Challenges не показываем (механики нет, Phase 2). Футер (`SiteFooter`): вордмарк, «18+ Free to play. No purchases. Prizes are provided by LastPick.», ссылки Rules; Support/Telegram — только если заданы `NEXT_PUBLIC_SUPPORT_URL` / `NEXT_PUBLIC_TELEGRAM_URL`. Админка: <md — drawer (burger), ≥md — боковая панель 240 px.
 
 ## 6. Компоненты shadcn/ui
 Базовые (устанавливаются `shadcn add`): `button, card, badge, input, label, form, select, tabs, table, dialog, alert-dialog, sheet, dropdown-menu, toast (sonner), skeleton, alert, switch, tooltip, avatar, progress, separator, pagination`.
@@ -79,8 +75,12 @@
 | Компонент | Основа | Варианты / состояния |
 |---|---|---|
 | `Wordmark` | svg | `sm`, `md` |
+| `Pill` | span | нейтральная инфо-пилюля, статичная, без точки (`components/ui/pill.tsx`) |
+| `Button` | cva | `default` (lime), `secondary` (поверхность + line-strong, без glass), `outline`, `ghost`, `destructive`, `link` |
+| `Badge` | cva | `success/danger/warning/info/gold/winner`; `LiveBadge` — статичный LIVE |
+| `PlayerShell` / `SiteFooter` | layout | шапка (Sign in / аватар) и футер, см. §5 |
 | `StatusBadge` | Badge | `ALIVE` (success), `ELIMINATED` (danger), `WINNER` (lime+glow), `PENDING` (warning), `PAID` (success), `LIVE` (info), `CANCELLED` (muted), `BANNED` (danger) — всегда иконка + текст |
-| `LockTimer` | mono-текст | `>1h` (muted), `<1h` (warning), `<5m` (danger + `pulse-lock`), `locked` («Picks closed»). Обновляется раз в секунду; время «сейчас» берётся с сервера (смещение), не из локальных часов |
+| `LockTimer` | tabular-nums | `>1h` (muted), `<1h` (warning), `<5m` (danger, без пульса), `locked` («Picks closed»). Обновляется раз в секунду; время «сейчас» берётся с сервера (смещение), не из локальных часов |
 | `TournamentCard` | Card | `OPEN`, `RUNNING`, `FINISHED`; joined / not joined; sport-иконка ⚽ / 🏀 (SVG, не emoji в проде) |
 | `AliveCounter` | текст + Progress | «128 of 512 still in» |
 | `MatchPickCard` | Card + ToggleGroup | состояния ниже |
@@ -140,10 +140,37 @@
 | `admin.common` | `actions`, `filters`, `export`, `rowsPerPage`, `confirmTitle`, `irreversible` |
 
 ## 10. Доступность
-WCAG 2.1 AA; ToggleGroup — `role=radiogroup` со стрелками; таймер — `role=timer`, `aria-live=off` (объявляем только пороги 1 ч / 5 мин / «closed» `aria-live=polite`); статусы — иконка + текст; `prefers-reduced-motion` отключает `pulse-lock`/shimmer; фокус всегда виден; формы — `label` + `aria-describedby` для ошибок; модалки — focus trap (Radix).
+WCAG 2.1 AA; ToggleGroup — `role=radiogroup` со стрелками; таймер — `role=timer`, `aria-live=off` (объявляем только пороги 1 ч / 5 мин / «closed» `aria-live=polite`); статусы — иконка + текст; `prefers-reduced-motion` отключает shimmer/skeleton-пульс; фокус всегда виден; формы — `label` + `aria-describedby` для ошибок; модалки — focus trap (Radix).
 
 ## 11. Открытые вопросы (⏳ Owner, влияют только на тексты/состояния, дизайн не блокируют)
 - SPEC §9 п.10 — публичное имя в лидерборде и область (турнир/глобально): в макетах `displayName` с fallback на маскированный email, лидерборд по турниру.
 - §9 п.1/2 — правило победителя и сумма выплаты: экран WINNER и PayoutStatus показывают `amount` как «Prize», без формулы.
 - §9 п.3/4/5 — перенос раунда, override в SETTLED, смена прогноза: макеты содержат состояния `postponed` и «Update pick», детали текста уточнить после решения.
 - Домен/OG-картинка/favicon — после решения Owner.
+
+## 12. Аудит по UI-чеклисту (GGG-82.1)
+Источник: gist «LLM UI Smells & How to Avoid Them» (birep). Проверены: утверждённый прототип (по брифу GGG-82; файл прототипа/скриншоты недоступны в окружении дизайнера — аудит построен на текстовом брифе), текущий `apps/web`.
+
+| Пункт gist | Прототип | Текущий `apps/web` | Решение |
+|---|---|---|---|
+| Motivation (анимации/градиенты/рамки) | Подсветка кубков в hero, glass-кнопки, пульс LIVE | `pulse-lock` на таймере <5 мин, `shadow-sm` на каждой карточке, glow у выбранного исхода | Hero: один статичный фон `hero-bg.webp` (6 КБ) как «атмосфера» — единственный градиент. Glass-кнопки → плоская `secondary` (поверхность + `line-strong`). Пульс таймера убран (цвет danger уже сообщает срочность). Тень с карточек снята, структура — линией. Glow оставлен только у выбранного исхода/WINNER (состояние). Blur — только оверлей модалки входа (фокус на форме) |
+| Eyebrows (mono/uppercase-подписи) | «PRIZE POOL», «NEXT MATCH IN», «HOW IT WORKS», группы «PREDICTIONS/PROFILE» mono uppercase | JetBrains Mono на числах, KPI, таймере | Это брови → обычный Inter, sentence case, `text-sm text-muted-foreground`: «Prize pool», «Next match in», «How it works». JetBrains Mono удалён из бандла; числа — `tabular-nums`. Системный моно — только ID/IP/адреса в админке (это «серийники/терминальный вывод») |
+| Telemetry (пульс/бейджи на статике) | Пульс у LIVE; точка в пилюле «Season 1»; чипы «New», «Repeatable», «Resets daily» | LIVE как `info`-бейдж | `LiveBadge` статичный, показывается только у реально идущего турнира. Точка у «Season 1» убрана (`Pill` без индикатора). «New», «Repeatable», «Resets daily» — не делаем (Phase 2 / нет состояния) |
+| Leakage (тексты о стеке) | Нет | «No password needed.» на входе — описание реализации, не задачи | Убрано; в тексте входа: «Welcome back / Sign in to LastPick». Коды ошибок и имена полей БД в UI не показываются (`errors.*`) |
+| Copy voice | «Real prizes», «Pick. Survive. Win.» | «Email me a sign-in link» ок | «Real prizes» оставлено (описывает факт: призы от LastPick). Кнопки — глаголы: «Send magic link», «Go to tournaments». Слов elevate/unlock/seamless нет. Подсказка, повторяющая кнопку, не используется |
+| Containers (карточки в карточках, сетки) | Сетка 4 карточек-метрик (Level/Accuracy/Points/Tournaments), мини-карточки «Next quest/Quests left», стопка карточек в «How it works» | `KpiCard`-сетка только в админке (сводка — оправдана), `Card` вокруг каждой строки списков | Профиль: Phase 2-метрики не делаем; Overview MVP — разделы со строками и разделителями. «How it works» — нумерованный список + **одна** карточка-превью. Карточки турниров: без вложенных мини-карточек, Prize/Next match — колонки текста |
+| Iconography | Эмодзи не найдены; Lucide | Эмодзи ⚽/🏀 только в старом макете `player.md` | Только Lucide (одна толщина); иконка — когда добавляет смысл (нав., статусы). Эмодзи в UI запрещены, спорт — SVG |
+| Smell 4 (purple/aurora) | Один lime + gold | lime, графит | Один акцент lime; gold строго для призов; градиентов нет, кроме hero-ассета |
+| Smell 7 (disabled-кнопка с инструкцией, слоганы) | Кнопки входа заблокированы до галочки (предположительно) | — | Решение CTO: кнопки активны, при клике без галочки — инлайн-ошибка у чекбокса (`signin.md`) |
+| Smell 8 («tasteful AI») | Тёмная палитра по домену игры, без serif/терракоты | — | Не затронуто: стиль задан брендом |
+| Дубли («Free to play», «18+», «New», «Results update right after the final whistle.») | Повторяются на главной/профиле | Футер + Rules + вход | «Free to play» — один раз в пилюле hero + юр. строка в футере; «18+» — футер и модалка входа (юридическое согласие), не в hero; «New» и «Results update…» убраны |
+
+### Заметные отклонения от прототипа
+| Пункт | Что изменено | Почему |
+|---|---|---|
+| Eyebrows | Mono uppercase-подписи → Inter sentence case | Чеклист: моно только для терминального вывода |
+| Telemetry | LIVE без пульса, пилюля Season без точки | Пульс на статике = фейковая телеметрия |
+| Motivation | Glass-кнопки → плоская secondary | Нет коммуникации состояния |
+| Containers | «Стопка карточек» превью → одна карточка; метрики-сетка не делается | «Card inception» |
+| Объём (CTO) | Challenges в шапке, тост, колокольчик, LP/LVL, Level & EXP, welcome-модалка, Achievements — не реализуются | MVP, AGENTS.md §9; перенос в GGG-58/GGG-59 |
+| Smell 7 | Чекбокс 18+ без disabled-кнопок | Решение CTO |

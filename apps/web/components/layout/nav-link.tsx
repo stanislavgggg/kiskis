@@ -11,18 +11,21 @@ export function NavLink({
   className,
   activeClassName,
   children,
+  'data-testid': testId,
 }: {
   href: string;
   exact?: boolean;
   className?: string;
   activeClassName?: string;
   children: ReactNode;
+  'data-testid'?: string;
 }) {
   const pathname = usePathname();
   const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
   return (
     <Link
       href={href}
+      data-testid={testId}
       aria-current={active ? 'page' : undefined}
       className={cn(className, active && activeClassName)}
     >

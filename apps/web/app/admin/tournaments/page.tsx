@@ -73,7 +73,7 @@ export default function AdminTournamentsPage() {
                 <TableCell>
                   <StatusPill status={x.status} />
                 </TableCell>
-                <TableCell className="font-mono tabular-nums">{x.prizePool}</TableCell>
+                <TableCell className="tabular-nums">{x.prizePool}</TableCell>
                 <TableCell className="font-mono text-xs">{formatUtc(x.startAt)}</TableCell>
                 <TableCell className="font-mono text-xs">{formatUtc(x.endAt)}</TableCell>
               </TableRow>

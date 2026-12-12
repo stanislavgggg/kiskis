@@ -60,7 +60,7 @@ export function PickSelector({
               onChange={() => onChange(o.id)}
               className="sr-only"
             />
-            <span className="font-mono text-lg font-bold">{o.id}</span>
+            <span className="text-lg font-bold tabular-nums">{o.id}</span>
             <span className="text-xs text-muted-foreground">{o.label}</span>
           </label>
         );
