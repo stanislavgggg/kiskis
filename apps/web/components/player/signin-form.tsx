@@ -5,7 +5,15 @@ import { signIn } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { safeCallbackPath } from '@/lib/safe-callback';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import Link from 'next/link';
+import { Wordmark } from '@/components/brand/wordmark';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
 export interface SignInProviders {
@@ -30,9 +38,13 @@ declare global {
 function TelegramWidget({
   botUsername,
   onAuth,
+  blocked,
+  onBlockedClick,
 }: {
   botUsername: string;
   onAuth: (u: TelegramUser) => void;
+  blocked: boolean;
+  onBlockedClick: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const cb = useRef(onAuth);
@@ -54,20 +66,41 @@ function TelegramWidget({
       delete window.onLastPickTelegramAuth;
     };
   }, [botUsername]);
-  return <div ref={ref} data-testid="telegram-widget" className="flex justify-center" />;
+  // Виджет монтируется один раз; без согласия поверх него — прозрачный перехватчик клика.
+  return (
+    <div className="relative flex min-h-touch justify-center">
+      <div ref={ref} data-testid="telegram-widget" className="flex justify-center" />
+      {blocked ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden
+          data-testid="telegram-blocker"
+          className="absolute inset-0 cursor-pointer"
+          onClick={onBlockedClick}
+        />
+      ) : null}
+    </div>
+  );
 }
 
-/** Вход: email magic link, Google, Telegram Login (провайдеры включаются конфигом сервера). */
-export function SignInForm({
+/**
+ * Вход: email magic link, Google, Telegram Login (провайдеры включаются конфигом сервера).
+ * Все способы требуют согласия 18+ / Terms & Rules; кнопки не disabled — без галочки показываем
+ * инлайн-ошибку у чекбокса.
+ */
+export function SignInDialog({
   providers,
   telegramBot,
   callbackUrl,
   errorCode,
+  onClose,
 }: {
   providers: SignInProviders;
   telegramBot: string | null;
   callbackUrl: string;
   errorCode: string | null;
+  onClose: () => void;
 }) {
   const t = useTranslations('auth');
   const tc = useTranslations('common');
@@ -75,12 +108,24 @@ export function SignInForm({
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(errorCode);
+  const [consent, setConsent] = useState(false);
+  const [consentError, setConsentError] = useState(false);
+  const consentRef = useRef<HTMLInputElement>(null);
 
   const errText = (code: string | null) =>
     code ? (t.has(`errors.${code}`) ? t(`errors.${code}`) : t('errors.default')) : null;
 
+  /** true — можно продолжать; иначе показали ошибку и вернули фокус на чекбокс. */
+  const requireConsent = (): boolean => {
+    if (consent) return true;
+    setConsentError(true);
+    consentRef.current?.focus();
+    return false;
+  };
+
   const submitEmail = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!requireConsent()) return;
     if (!email.trim()) return;
     setSending(true);
     setError(null);
@@ -110,61 +155,134 @@ export function SignInForm({
     }
   };
 
-  const none = !providers.email && !providers.google && !(providers.telegram && telegramBot);
+  const hasTelegram = providers.telegram && !!telegramBot;
+  const none = !providers.email && !providers.google && !hasTelegram;
+  const hasAlt = providers.google || hasTelegram;
 
   return (
-    <Card className="flex flex-col gap-4 p-6" data-testid="signin-card">
-      <div>
-        <h1 className="text-2xl font-extrabold">{t('title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
-      </div>
-      {error ? (
-        <p role="alert" data-testid="signin-error" className="text-sm text-destructive">
-          {errText(error)}
-        </p>
-      ) : null}
-      {none ? <p className="text-sm text-muted-foreground">{t('noProviders')}</p> : null}
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        closeLabel={tc('close')}
+        closeTestId="signin-close"
+        overlayClassName="bg-background/70 backdrop-blur-sm"
+        data-testid="signin-card"
+        className="gap-5 md:max-w-md"
+      >
+        <DialogHeader className="items-center gap-2 text-center">
+          <Wordmark name={tc('appName')} />
+          <DialogTitle className="mt-2 text-2xl font-extrabold">{t('welcomeBack')}</DialogTitle>
+          <DialogDescription>{t('subtitle')}</DialogDescription>
+        </DialogHeader>
 
-      {providers.email ? (
-        sent ? (
-          <p role="status" data-testid="email-sent" className="text-sm text-success">
-            {t('emailSent')}
+        {error ? (
+          <p role="alert" data-testid="signin-error" className="text-sm text-destructive">
+            {errText(error)}
           </p>
-        ) : (
-          <form onSubmit={submitEmail} className="flex flex-col gap-2" data-testid="email-form">
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="font-semibold">{t('emailLabel')}</span>
-              <Input
-                type="email"
-                required
-                autoComplete="email"
-                data-testid="email-input"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={tc('emailPlaceholder')}
+        ) : null}
+        {none ? <p className="text-sm text-muted-foreground">{t('noProviders')}</p> : null}
+
+        {!none ? (
+          <div className="flex flex-col gap-1">
+            <label className="flex cursor-pointer items-start gap-3 text-sm">
+              <input
+                ref={consentRef}
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => {
+                  setConsent(e.target.checked);
+                  if (e.target.checked) setConsentError(false);
+                }}
+                aria-invalid={consentError}
+                aria-describedby={consentError ? 'consent-error' : undefined}
+                data-testid="consent-checkbox"
+                className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
               />
+              <span>
+                {t.rich('consent', {
+                  link: () => (
+                    <Link href="/rules" className="text-primary underline underline-offset-4">
+                      {t('consentLink')}
+                    </Link>
+                  ),
+                })}
+              </span>
             </label>
-            <Button type="submit" disabled={sending} data-testid="email-submit">
-              {sending ? t('emailSending') : t('emailSubmit')}
-            </Button>
-          </form>
-        )
-      ) : null}
+            {consentError ? (
+              <p
+                id="consent-error"
+                role="alert"
+                data-testid="consent-error"
+                className="pl-8 text-sm text-destructive"
+              >
+                {t('consentRequired')}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
-      {providers.google ? (
-        <Button
-          variant="outline"
-          onClick={() => signIn('google', { callbackUrl })}
-          data-testid="google-signin"
-        >
-          {t('google')}
-        </Button>
-      ) : null}
+        {providers.email ? (
+          sent ? (
+            <div className="flex flex-col gap-3">
+              <p role="status" data-testid="email-sent" className="text-sm text-success">
+                {t('emailSent')}
+              </p>
+              <Button variant="secondary" onClick={onClose}>
+                {tc('close')}
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={submitEmail} className="flex flex-col gap-3" data-testid="email-form">
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-semibold">{t('emailLabel')}</span>
+                <Input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  data-testid="email-input"
+                  className="text-base md:text-sm"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={tc('emailPlaceholder')}
+                />
+              </label>
+              <Button type="submit" disabled={sending} data-testid="email-submit">
+                {sending ? t('emailSending') : t('emailSubmit')}
+              </Button>
+            </form>
+          )
+        ) : null}
 
-      {providers.telegram && telegramBot ? (
-        <TelegramWidget botUsername={telegramBot} onAuth={onTelegram} />
-      ) : null}
-      <p className="text-xs text-muted-foreground">{tc('freeToPlay')}</p>
-    </Card>
+        {providers.email && hasAlt ? (
+          <div className="flex items-center gap-3 text-sm text-muted-foreground" aria-hidden>
+            <span className="h-px flex-1 bg-border" />
+            <span>{t('or')}</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        ) : null}
+
+        {providers.google ? (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              if (requireConsent()) void signIn('google', { callbackUrl });
+            }}
+            data-testid="google-signin"
+          >
+            {t('google')}
+          </Button>
+        ) : null}
+
+        {hasTelegram ? (
+          <TelegramWidget
+            botUsername={telegramBot}
+            onAuth={onTelegram}
+            blocked={!consent}
+            onBlockedClick={requireConsent}
+          />
+        ) : null}
+
+        <p className="text-center text-xs text-muted-foreground">{t('footnote')}</p>
+      </DialogContent>
+    </Dialog>
   );
 }

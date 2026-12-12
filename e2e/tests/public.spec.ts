@@ -20,6 +20,22 @@ test.describe('E2E-03 публичные состояния (аноним, бе�
     await expectNoRawKeys(page, '/profile (anon)');
   });
 
+  test('вход: модалка, чекбокс 18+ обязателен, закрытие по Esc', async ({ page }) => {
+    await page.goto('/signin?callbackUrl=/profile');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByTestId('signin-card')).toBeVisible();
+    const google = page.getByTestId('google-signin');
+    if (await google.count()) {
+      await google.click();
+      await expect(page.getByTestId('consent-error')).toBeVisible();
+      await expect(page.getByTestId('consent-checkbox')).toBeFocused();
+      await page.getByTestId('consent-checkbox').check();
+      await expect(page.getByTestId('consent-error')).toHaveCount(0);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('signin-card')).toHaveCount(0);
+  });
+
   test('пустое состояние: список турниров', async ({ page }) => {
     const empty = (r: import('@playwright/test').Route) =>
       r.request().method() === 'GET'

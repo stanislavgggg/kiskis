@@ -11,10 +11,19 @@ export const DialogClose = DialogPrimitive.Close;
 
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { closeLabel: string }
->(({ className, children, closeLabel, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    closeLabel: string;
+    overlayClassName?: string;
+    closeTestId?: string;
+  }
+>(({ className, children, closeLabel, overlayClassName, closeTestId, ...props }, ref) => (
   <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-background/85 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+    <DialogPrimitive.Overlay
+      className={cn(
+        'fixed inset-0 z-[60] bg-background/85 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        overlayClassName,
+      )}
+    />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
@@ -24,7 +33,10 @@ export const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center border-l border-b text-muted-foreground hover:bg-olive hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <DialogPrimitive.Close
+        data-testid={closeTestId}
+        className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center border-l border-b text-muted-foreground hover:bg-olive hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <X aria-hidden className="h-4 w-4" />
         <span className="sr-only">{closeLabel}</span>
       </DialogPrimitive.Close>
