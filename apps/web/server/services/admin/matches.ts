@@ -18,6 +18,7 @@ import {
 import type { z } from 'zod';
 import type { Deps } from '../../deps';
 import type { ServiceDeps, Tx } from '../common';
+import { queueLiveMatches, queueLiveRound } from '../../live/collect';
 import { diffFields, matchDto, notFound, paginate, writeAudit } from './common';
 
 type ListQuery = z.infer<typeof adminMatchesQuerySchema>;
@@ -90,6 +91,7 @@ export async function importMatches(deps: Deps, actorId: string, body: ImportBod
     from,
     to,
   });
+  if (res.updated > 0) queueLiveMatches(res.matchIds);
   if ((res.created > 0 || res.updated > 0) && res.matchIds.length > 0) {
     await deps.db.$transaction((tx) =>
       writeAudit(tx, deps.clock, {
@@ -169,6 +171,7 @@ export async function patchMatch(deps: ServiceDeps, actorId: string, id: string,
       entityId: id,
       meta: { changes, ...logos },
     });
+    if (m.round) queueLiveMatches([id]);
     return matchDto(updated);
   });
 }
@@ -251,6 +254,8 @@ export async function cancelMatch(
         entityId: id,
         meta: { ...(opts.via ? { via: opts.via } : {}), ...meta },
       });
+      // Отмена меняет состояние раунда (пауза, пересчёт) → снимок.
+      if (m.round) queueLiveRound(m.round.id);
       return matchDto(updated);
     },
     { timeout: 30_000 },
@@ -340,6 +345,11 @@ export async function overrideMatch(
           ...meta,
         },
       });
+      // Расчёт/пересчёт раунда меняет исходы и счётчики → снимок; в PENDING-раунде меняется только матч.
+      if (m.round) {
+        if (m.round.status === 'PENDING') queueLiveMatches([id]);
+        else queueLiveRound(m.round.id);
+      }
       return matchDto(updated);
     },
     { timeout: 30_000 },

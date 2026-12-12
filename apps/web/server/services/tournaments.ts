@@ -1,5 +1,6 @@
 import type { Round, Tournament } from '@kiskis/db';
 import { ApiError, PRIZE_ASSET, publicName, type TournamentDetail } from '@kiskis/shared';
+import { queueLive } from '../live/collect';
 import { isUniqueViolation, iso, money, type ServiceDeps } from './common';
 
 type TournamentListItem = Omit<TournamentDetail, 'rounds' | 'winners'>;
@@ -160,6 +161,7 @@ export async function joinTournament(
         if (active)
           throw new ApiError('ACTIVE_TOURNAMENT_EXISTS', 'You already have an active tournament');
         const entry = await tx.entry.create({ data: { userId, tournamentId } });
+        queueLive({ tournamentId, kind: 'entries' });
         return { entry: { id: entry.id, tournamentId, status: entry.status } };
       },
       { isolationLevel: 'Serializable' },

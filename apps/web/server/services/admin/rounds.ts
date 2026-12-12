@@ -2,6 +2,7 @@ import { lockTournament } from '@kiskis/engine';
 import { ApiError, type adminRoundCreateSchema, type adminRoundPatchSchema } from '@kiskis/shared';
 import type { z } from 'zod';
 import { iso, isUniqueViolation, type ServiceDeps, type Tx } from '../common';
+import { queueLive, queueLiveRound } from '../../live/collect';
 import { notFound, roundDto, writeAudit } from './common';
 
 type CreateBody = z.infer<typeof adminRoundCreateSchema>;
@@ -67,6 +68,7 @@ export async function createRound(
         entityId: r.id,
         meta: { index: r.index, lockAt: iso(r.lockAt) },
       });
+      queueLive({ tournamentId, kind: 'round' });
       return roundDto(r, []);
     });
   } catch (e) {
@@ -124,6 +126,7 @@ export async function patchRound(
         entityId: roundId,
         meta: { fromStatus: r.status, oldLockAt: iso(r.lockAt), newLockAt: iso(newLock) },
       });
+      queueLiveRound(roundId);
       return roundDto(updated, ids);
     }
 
@@ -140,6 +143,7 @@ export async function patchRound(
       entityId: roundId,
       meta: { oldLockAt: iso(r.lockAt), newLockAt: iso(newLock) },
     });
+    queueLiveRound(roundId);
     return roundDto(updated, ids);
   });
 }
@@ -201,6 +205,7 @@ export async function setRoundMatches(
       entityId: roundId,
       meta: { before, after },
     });
+    queueLiveRound(roundId);
     const fresh = await tx.round.findUniqueOrThrow({ where: { id: roundId } });
     return roundDto(
       fresh,

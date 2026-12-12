@@ -15,6 +15,7 @@ import {
 import type { z } from 'zod';
 import type { Deps, SimulatorControl } from '../deps';
 import { cancelMatch, overrideMatch } from '../services/admin/matches';
+import { queueLive, queueLiveMatches, queueLiveRound } from '../live/collect';
 
 type ResultBody = z.infer<typeof simulatorResultBodySchema>;
 type FixtureBody = z.infer<typeof simulatorProviderFixtureSchema>;
@@ -27,6 +28,8 @@ export async function setClock(
 ) {
   if ('now' in body) await sim.setNow(new Date(body.now));
   else await sim.shiftBy(body.shiftSeconds * 1000);
+  // Сдвиг часов — широковещательно: все открытые потоки получают снимок с новым `serverNow`.
+  queueLive({ tournamentId: null, kind: 'clock' });
   let tickEnqueued = true;
   try {
     await sim.enqueueTick();
@@ -39,6 +42,7 @@ export async function setClock(
 
 export async function resetClock(deps: Deps, sim: SimulatorControl) {
   await sim.reset();
+  queueLive({ tournamentId: null, kind: 'clock' });
   return { now: deps.clock.now().toISOString() };
 }
 
@@ -85,6 +89,7 @@ export async function settleRoundNow(
     where: { id: roundId },
     select: { status: true },
   });
+  queueLiveRound(roundId);
   return { ...res, roundStatus: round.status };
 }
 
@@ -104,6 +109,7 @@ export async function syncNow(deps: Deps) {
   const r = await runSyncIteration(deps.db, fakeProvider(deps), deps.clock, {
     createFromWindow: true,
   });
+  if (r.created > 0 || r.updated > 0) queueLiveMatches(r.matchIds);
   return {
     created: r.created,
     updated: r.updated,

@@ -1,4 +1,5 @@
 import { ApiError, isSkillScoreAllowed, type PutPredictionsBody } from '@kiskis/shared';
+import { queueLiveMatches } from '../live/collect';
 import { isUniqueViolation, iso, type ServiceDeps, type Tx } from './common';
 
 const MAX_ATTEMPTS = 3;
@@ -97,6 +98,7 @@ export async function putPredictions(
           where: { entryId: entry.id, matchId: { in: body.predictions.map((p) => p.matchId) } },
         });
         const existingByMatch = new Map(existing.map((p) => [p.matchId, p]));
+        const changedMatchIds: string[] = [];
         for (const p of body.predictions) {
           const skillScore = p.skillScore ?? null;
           const prev = existingByMatch.get(p.matchId);
@@ -104,14 +106,18 @@ export async function putPredictions(
             await tx.prediction.create({
               data: { entryId: entry.id, matchId: p.matchId, pick: p.pick, skillScore },
             });
+            changedMatchIds.push(p.matchId);
           } else if (prev.pick !== p.pick || prev.skillScore !== skillScore) {
             await tx.prediction.update({
               where: { id: prev.id },
               data: { pick: p.pick, skillScore },
             });
+            changedMatchIds.push(p.matchId);
           } // идентичный повтор — без записи
         }
         await applyQualification(tx, userId, now);
+        // Новый/изменённый прогноз → `picks.total` матча в живом потоке (распределение до lockAt не раскрывается).
+        queueLiveMatches(changedMatchIds);
 
         const saved = await tx.prediction.findMany({
           where: { entryId: entry.id, matchId: { in: body.predictions.map((p) => p.matchId) } },
