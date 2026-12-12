@@ -291,4 +291,65 @@ test.describe('Админка: 6 разделов', () => {
     const dup = await api('POST', '/api/admin/tracking-links', { campaign: 'dup', code });
     expect(dup.status).toBe(409);
   });
+  test('mobile: ни один раздел админки и шторка «New link» не шире экрана', async ({
+    admin,
+    seeded,
+  }, testInfo) => {
+    void seeded;
+    test.skip(testInfo.project.name !== 'mobile', 'только mobile-проект');
+    const overflow = async (label: string) => {
+      // Ширина экрана фиксируется из конфига проекта: при isMobile Chromium уменьшает масштаб под широкий
+      // документ и window.innerWidth растёт вместе с контентом, поэтому с ним проверка проходила бы всегда.
+      const viewportWidth = admin.viewportSize()!.width;
+      const r = await admin.evaluate((iw) => {
+        // Элементы, реально выходящие за край страницы. Содержимое прокручиваемых контейнеров (ячейки таблицы)
+        // не считаем, кроме абсолютных потомков без позиционированного предка внутри скролла — они утекают.
+        const clips = (v: string) => v !== 'visible';
+        const leaks = (e: HTMLElement): boolean => {
+          const abs = getComputedStyle(e).position === 'absolute';
+          for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+            const cs = getComputedStyle(p);
+            if (clips(cs.overflowX)) return abs;
+            if (cs.position !== 'static') return false;
+          }
+          return true;
+        };
+        const off = [...document.querySelectorAll<HTMLElement>('body *')]
+          .filter((e) => e.getBoundingClientRect().right > iw + 1 && leaks(e))
+          .slice(0, 8)
+          .map(
+            (e) =>
+              `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 80)}[testid=${e.dataset.testid ?? ''}] right=${Math.round(e.getBoundingClientRect().right)}`,
+          );
+        return { sw: document.documentElement.scrollWidth, iw, off };
+      }, viewportWidth);
+      expect(
+        r.sw,
+        `${label}: scrollWidth ${r.sw} > ${r.iw}; выходят за край: ${r.off.join(' | ')}`,
+      ).toBeLessThanOrEqual(r.iw);
+    };
+    for (const path of [
+      '/admin',
+      '/admin/tournaments',
+      '/admin/matches',
+      '/admin/users',
+      '/admin/payouts',
+      '/admin/tracking',
+      '/admin/audit',
+    ]) {
+      await admin.goto(path);
+      await expect(admin.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await overflow(path);
+    }
+    await admin.goto('/admin/tracking');
+    await admin.getByTestId('tracking-new').click();
+    const dlg = admin.getByRole('dialog');
+    await expect(dlg).toBeVisible();
+    const box = await dlg.boundingBox();
+    const vw = admin.viewportSize()!.width;
+    const geo = `dialog x=${Math.round(box!.x)} w=${Math.round(box!.width)} vw=${vw}`;
+    await overflow(`/admin/tracking + dialog (${geo})`);
+    expect(box!.x, geo).toBeGreaterThanOrEqual(-1);
+    expect(box!.x + box!.width, geo).toBeLessThanOrEqual(vw + 1);
+  });
 });
