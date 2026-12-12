@@ -50,9 +50,11 @@ Backend реализует, Frontend интегрируется строго п�
 | `DUPLICATE_CODE` | 409 | Код трекинг-ссылки уже занят |
 | `TRACKING_LINK_IN_USE` | 409 | Удаление ссылки с регистрациями |
 | `DISPLAY_NAME_TAKEN` | 409 | `PATCH /api/me`: ник уже занят другим пользователем (сравнение без учёта регистра) |
-| `ROUND_NOT_EDITABLE` | 409 | Админ меняет `lockAt` или состав матчей раунда в статусе `LOCKED` / `SETTLED`; перенос `SETTLED`-раунда; любая правка раунда турнира в `FINISHED` |
+| `ROUND_NOT_EDITABLE` | 409 | Админ меняет `lockAt` или состав матчей раунда в статусе `LOCKED` / `SETTLED`; `DELETE /api/admin/rounds/:roundId` у турнира не в `DRAFT` (GGG-164); перенос `SETTLED`-раунда; любая правка раунда турнира в `FINISHED` |
 | `ROUND_INDEX_TAKEN` | 409 | `POST /api/admin/tournaments/:id/rounds`: раунд с таким `index` в турнире уже есть (в т.ч. при гонке — по ошибке уникальности `(tournamentId, index)`, не 500) |
 | `MATCH_IN_OTHER_ROUND` | 409 | `PUT /api/admin/rounds/:roundId/matches`: матч уже входит в **другой** раунд (`Match.roundId` не `null` и ≠ `roundId`); сначала его надо исключить из того раунда |
+| `TOO_MANY_STREAMS` | 429 | GGG-164: `GET /api/tournaments/:id/live` сверх лимита одновременных потоков (§2.1 «Поток», п.7); клиент сразу переходит на polling |
+| `TOURNAMENT_NOT_READY` | 409 | GGG-164: `POST /api/admin/tournaments/:id/publish` при блокерах готовности; `details.blockers` — те же элементы, что `blockers` в `GET .../readiness` (§6 «Мастер турнира и прогресс раундов») |
 | `ROUND_RESETTLE_FORBIDDEN` | 409 | `override` / `cancel` матча `SETTLED`-раунда, который не последний рассчитанный в турнире, или турнир `FINISHED`; в `SETTLED`-раунде override со `status ≠ FINISHED` или `cancel` последнего не отменённого матча (SPEC §9 п.4) |
 | `ROUND_LOCKED` | 422 | Прогноз при `Clock.now() >= lockAt` (только игровой эндпоинт прогнозов) |
 | `ENTRY_ELIMINATED` | 422 | Прогноз по участию не в статусе `ALIVE` (выбыл, в т.ч. по бану, или уже `WINNER`) |
@@ -105,6 +107,46 @@ Backend реализует, Frontend интегрируется строго п�
 `currentRound` — раунд с минимальным `index` в статусе `PENDING` или `LOCKED`; `null`, если таких нет. В элементе раунда также `postponedAt` (раунд перенесён — показать игроку новый `lockAt`).
 `POST .../join`: «активный турнир» — `Entry` `ALIVE` в другом турнире `OPEN`/`RUNNING` (SPEC §9 п.6); участие `ELIMINATED` или `WINNER` не мешает вступить. Турнир переходит `OPEN → RUNNING` автоматически при закрытии приёма его первого раунда (§8), после этого `join` — 409 `TOURNAMENT_NOT_OPEN`.
 `GET /api/tournaments/:id/me`: в участии также `eliminationReason` (`ROUND` \| `BAN` \| `null`).
+
+## 2.1 Сетка турнира и live (GGG-164, SPEC §11.1–11.3)
+Схемы — `packages/shared/src/schemas/live.ts`. Сессия **не обязательна** (без сессии `my = null`, `isMe = false`); забаненный игрок читает так же, как остальные. `DRAFT` или нет турнира — 404 `NOT_FOUND`. Ответы персональные: `Cache-Control: no-store`, серверного кеша нет. Все времена — по `Clock.now()`; в теле `serverNow` = то же значение, что `X-Server-Now`. **Без PII:** игрок виден только как `publicName`; `email`, `User.id`, `Entry.id`, кошелёк, IP, `deviceHash`, `name`/`image`, а также `provider*`, `externalId`, `overriddenBy`/`overriddenAt` не отдаются (схемы `.strict()`).
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/api/tournaments/:id/grid` | Снимок сетки (`tournamentGridResponseSchema`): турнир, все раунды по `index` ↑ с матчами (вкл. `CANCELLED`, `startsAt` ↑, `id` ↑), `my`. `:id` — `id` или `slug` |
+| GET | `/api/tournaments/:id/rounds/:roundId/picks` | Пики игроков раунда (`roundPicksResponseSchema`), пагинация `?limit=&cursor=` (§ «Общие правила»). Раунд не из этого турнира — 404 |
+| GET | `/api/tournaments/:id/live` | Поток **SSE** (`text/event-stream`) — правила ниже |
+
+**Определения (общие для сетки, пиков и прогресса §6):**
+- **В игре в раунде `r`** (`inPlay`) — участия турнира со `status ∈ {ALIVE, WINNER}` или `ELIMINATED` с `eliminatedInRound ≥ r.index`. Участие `ELIMINATED` с `eliminatedInRound = null` (бан без незакрытого раунда, SPEC §9 п.7) не входит ни в один раунд.
+- Только у `SETTLED`-раунда (иначе `null`): `eliminatedCount` — `ELIMINATED`, `eliminationReason = ROUND`, `eliminatedInRound = r.index`; `bannedCount` — то же с `BAN`; `survivedCount = inPlay − eliminatedCount − bannedCount`.
+- `aliveCount` / `totalCount` — как в `GET /api/tournaments` (`ALIVE` / все участия). `currentRoundId` — как `currentRound` (§2). `winners` — участия `WINNER` (`publicName`, порядок `publicName` ↑); пусто, пока турнир не `FINISHED`.
+- **Фаза, `holdReason`, `picksOpen`, `picksRevealed`** — функции `computeRoundPhase`, `computeHoldReason`, `arePicksOpen`, `arePicksRevealed` (SPEC §11.2 п.3, §11.3). `picksOpen` совпадает с правилом приёма §3 п.2 (пауза приём не закрывает). Все четыре учитывают статус турнира (`tournamentStatus` во входе): у `FINISHED` не рассчитанный раунд — `phase = CLOSED`, `picksOpen = false`, `picksRevealed = true`. Пауза после `lockAt` снова скрывает пики — осознанно (SPEC §11.2 п.7).
+- **`picks` матча** (`gridPicksSchema`): `total` — число учитываемых прогнозов на матч (как `predictions.total` карточки матча §6); `HOME`/`DRAW`/`AWAY` — только если `picksRevealed` раунда, иначе `null` и `revealed = false`. До `lockAt` распределение 1/X/2 не выводится ни в одном ответе игроку, в т.ч. в событиях SSE.
+- **Счёт:** `homeScore`/`awayScore` — `null` у `SCHEDULED`/`CANCELLED`; у `LIVE` — последнее записанное синком (или `null`); у `FINISHED` — итог (может быть `null`). `winner` — только у `FINISHED`. Свежесть счёта ограничена синком (§8, SPEC §10.3–10.4).
+- **`originalStartsAt`** — `Match.originalStartsAt` (≠ `startsAt` → матч перенесён, SPEC §11.3). **`league`** — `Competition.name`, если матч привязан к соревнованию, иначе `Match.league`.
+- **`my`** (участие текущего пользователя в турнире; нет сессии или участия — `null`): `status`, `eliminatedInRound`, `eliminationReason` и по каждому раунду `result` (`computeMyRoundResult`) и по каждому матчу `pick`, `skillScore`, `outcome` (`computeMyMatchOutcome`) — правила SPEC §11.2 п.4–5:
+  - `result`: `ELIMINATED` с `eliminatedInRound < r.index` или `= null` → `OUT`; `eliminatedInRound = r.index` → `BANNED` (причина `BAN`) / `ELIMINATED` (причина `ROUND`); `WINNER` → `WON` для последнего `SETTLED`-раунда турнира, `SURVIVED` для прочих `SETTLED`, `OUT` для не рассчитанных; иначе (`ALIVE` или выбыл позже) → `SURVIVED` у `SETTLED`, `PENDING` у прочих.
+  - `outcome`: `result = OUT` → `NOT_IN_PLAY`; матч `CANCELLED` → `VOID`; прогноз есть: матч `FINISHED` → `CORRECT` (`pick = winner`) / `WRONG`, иначе `PENDING`; прогноза нет: `picksOpen` → `OPEN`, `result = BANNED` → `NOT_IN_PLAY`, иначе `MISSED`.
+
+**Пики игроков раунда** (`GET .../rounds/:roundId/picks`): `revealAt = lockAt`; `revealed = arePicksRevealed(round)`. Не раскрыто — 200 с `items: []`, `nextCursor: null` (не 403: клиент показывает «пики откроются в …»). Раскрыто — строки по участиям «в игре» раунда, порядок `Entry.createdAt` ↑, `Entry.id` ↑ (курсор непрозрачный): `publicName`, `isMe`, `result` (как `my.rounds[].result` для этого участия), `picks` — по каждому матчу раунда (`startsAt` ↑, `id` ↑) выбор или `null`. После переноса раунда в будущее (`lockAt > now`) снова не раскрыто.
+
+**Поток `GET /api/tournaments/:id/live` (SSE):**
+1. Ответ `200`, `Content-Type: text/event-stream`, `Cache-Control: no-store`, `X-Accel-Buffering: no`; первая строка `retry: 3000` (`LIVE_TIMING.retryMs`). Ошибка доступа (404) — обычным JSON-ответом контракта до открытия потока. Сессия читается один раз при открытии.
+2. События (`event:` + одна строка `data:` с JSON; данные — `LIVE_EVENT_DATA_SCHEMAS[event]`, у каждого есть `serverNow`):
+
+| `event` | Когда | `data` |
+|---|---|---|
+| `snapshot` | Сразу после открытия; после изменения раунда/турнира (закрытие приёма, пауза, перенос, расчёт, пересчёт, состав раунда, статус турнира, сдвиг часов симулятора) | Полный снимок = тело `GET .../grid` для этого пользователя |
+| `match` | Изменился матч раунда турнира (синк, override, resync, перенос времени, отмена, симулятор), а состояние раунда не изменилось | `{ serverNow, roundId, match, my }` — `match` как в сетке, `my` — мой пик/исход по матчу или `null` |
+| `tournament` | Изменились только счётчики участий (вступление) | `{ serverNow, aliveCount, totalCount }` |
+| `ping` | Раз в 15 с (`LIVE_TIMING.pingSeconds`) | `{ serverNow }` |
+
+3. Изменения одного турнира объединяются в окне 1 с (`debounceMs`); если сомнение, что изменилось, — шлётся `snapshot`. Порядок событий для клиента: применять по порядку получения; `snapshot` заменяет всё состояние. `id:` событий не задаётся, `Last-Event-ID` игнорируется: после переподключения всегда новый `snapshot`.
+4. Сервер закрывает поток не позже чем через 600 с (`streamMaxSeconds`); клиент переподключается, доступ проверяется заново. Изменение доходит до открытого потока не позже 5 с после коммита (`maxDeliverySeconds`).
+5. **Fallback клиента** (SPEC §11.1 п.4): нет `EventSource`, нет первого события за 10 с, 3 ошибки подключения подряд или тишина (в т.ч. без `ping`) дольше 45 с → `GET .../grid` каждые 15 с, повтор SSE через 300 с. Константы — `LIVE_TIMING`.
+6. Источник изменений — Redis pub/sub (§8 «Live-публикация»); web держит одну подписку на процесс и раздаёт события открытым потокам своего процесса.
+7. **Лимиты потоков:** не больше `LIVE_LIMITS.maxStreamsPerIp = 5` одновременных потоков с одного IP (по `X-Forwarded-For` доверенного прокси) и `LIVE_LIMITS.maxStreamsPerProcess = 2000` на процесс web; сверх лимита — 429 `TOO_MANY_STREAMS` JSON-ответом до открытия потока, клиент переходит на polling (п.5) без повторов SSE до `sseRetryAfterFallbackSeconds`. Счётчики — в памяти процесса, освобождаются при закрытии потока.
 
 ## 3. Predictions
 
@@ -418,6 +460,56 @@ Backend реализует, Frontend интегрируется строго п�
 - Без `matchIds` — прежнее поведение (`lockAt` обязателен, иначе 400); `index` по умолчанию `max(index) + 1`.
 - С `matchIds` — одна транзакция «создать раунд + задать состав»: `lockAt` по умолчанию = самый ранний `startsAt` выбранных матчей; `lockAt <= Clock.now()` (заданный или вычисленный) — 422 `LOCK_IN_PAST`; дальше проверки создания раунда (`ROUND_NOT_EDITABLE` для `FINISHED`-турнира, `ROUND_INDEX_TAKEN`) и состава как у `PUT .../matches` (`MATCH_IN_OTHER_ROUND`, `LOCK_AFTER_KICKOFF`, `SPORT_MISMATCH`, `MATCH_NOT_PREDICTABLE`). Любая ошибка — раунд не создан. Одна запись `ROUND_CREATE` с `meta: { index, lockAt, matchIds }`. Ответ — `adminRoundSchema`.
 
+### Мастер турнира и прогресс раундов (GGG-164, SPEC §11.4–11.5)
+Мастер — экран админки на существующих эндпоинтах: создание/правка черновика (`POST`/`PATCH /api/admin/tournaments[/:id]`), список Match Center (`GET /api/admin/matches` с фильтрами §6 «Match Center»: `sport` турнира, без раунда, будущие, не отменённые), конструктор раунда и «Добавить в раунд», `PATCH`/`PUT` раунда, удаление черновика (`DELETE /api/admin/tournaments/:id`). Новые эндпоинты — только ниже. Схемы — `packages/shared/src/schemas/live.ts`. Все — только `role = ADMIN` (иначе 401/403), время — `Clock.now()`.
+
+| Метод | Путь | Описание | Аудит |
+|---|---|---|---|
+| GET | `/api/admin/tournaments/:id/readiness` | Проверка готовности к публикации (`tournamentReadinessResponseSchema`), правила ниже. Для не-`DRAFT` — те же списки, `ready = false` | — |
+| POST | `/api/admin/tournaments/:id/publish` | Проверяемая публикация `DRAFT → OPEN`, тело `{}` или пустое (`adminTournamentPublishBodySchema`). Статус не `DRAFT` — 409 `INVALID_STATUS_TRANSITION`; есть блокеры — 409 `TOURNAMENT_NOT_READY` (`details.blockers`), ничего не меняется. Успех — 200: турнир (как `GET /api/admin/tournaments/:id`) + `warnings` (как в readiness) | `TOURNAMENT_STATUS` (`meta: { from: "DRAFT", to: "OPEN", via: "publish" }`) |
+| DELETE | `/api/admin/rounds/:roundId` | Удаление раунда **только** у турнира `DRAFT` (иначе 409 `ROUND_NOT_EDITABLE`). В одной транзакции: матчи раунда → `roundId = null`, прогнозы раунда (в `DRAFT` их быть не может) не трогаются, раунд удаляется, раунды с большим `index` сдвигаются на −1 (без пропусков) **по одному, в порядке `index` ↑** (уникальность `(tournamentId, index)` не deferrable — общий `UPDATE … SET index = index − 1` может дать конфликт; конфликт — не 500). 200 — `adminRoundDeleteResponseSchema` (оставшиеся раунды, `index` ↑) | `ROUND_DELETE` (`meta: { index, lockAt, matchIds, reindexed: [{ roundId, from, to }] }`) |
+| GET | `/api/admin/tournaments/:id/progress` | Сводка прогресса и расчёта (`adminTournamentProgressResponseSchema`), правила ниже. Любой статус, в т.ч. `DRAFT` | — |
+
+**Готовность** (функция в `packages/shared`/`engine`, unit-тесты; порядок: блокеры турнира, затем по `index` ↑ и `startsAt` ↑; у каждого элемента `roundId`/`matchId` или `null`):
+
+| Код | Тип | Условие |
+|---|---|---|
+| `NO_ROUNDS` | блокер | В турнире нет раундов |
+| `ROUND_NO_MATCHES` | блокер | В раунде нет матчей |
+| `ROUND_LOCK_IN_PAST` | блокер | `lockAt <= now` |
+| `ROUND_LOCK_AFTER_KICKOFF` | блокер | `lockAt` позже `startsAt` не отменённого матча раунда (`matchId`) |
+| `ROUND_MATCH_NOT_PREDICTABLE` | блокер | Матч раунда `CANCELLED`, `LIVE`, `FINISHED` или `startsAt <= now` (`matchId`) |
+| `ROUND_SPORT_MISMATCH` | блокер | `Match.sport ≠ Tournament.sport` (после смены `sport` черновика) (`matchId`) |
+| `ROUND_ON_HOLD` | блокер | `needsAdminDecision = true` |
+| `PRIZE_POOL_ZERO` | предупреждение | `prizePool = 0` |
+| `END_BEFORE_LAST_MATCH` | предупреждение | `endAt` раньше `startsAt` самого позднего не отменённого матча турнира (`matchId`) |
+| `ROUND_ORDER` | предупреждение | `lockAt` раунда не больше `lockAt` раунда с меньшим `index` (`roundId` — раунд с большим `index`) |
+| `FIRST_LOCK_SOON` | предупреждение | `min(lockAt) − now < 60 мин` (`READINESS_FIRST_LOCK_MIN_MINUTES`), но `> 0` |
+
+`POST .../publish` вычисляет блокеры заново в той же транзакции, что и смена статуса (строки турнира и его раундов блокируются `SELECT … FOR UPDATE`), — гонка с правкой раунда не публикует неготовый турнир. `POST .../status` с `OPEN` сохраняется для совместимости (проверку готовности не делает); мастер и админка для публикации используют только `publish`.
+
+**Прогресс** (`GET .../progress`):
+- `tournament`: как в админ-списке + `prizePerWinner`, `aliveCount`, `totalCount`, `currentRoundId` (§2), `canFinish` — `status = RUNNING` и нет раунда `LOCKED` с `needsAdminDecision = false` (то же условие, что ручной `RUNNING → FINISHED`, §6 «Tournaments & Rounds»).
+- `rounds[]` (`index` ↑): `phase`, `holdReason` (§2.1), `needsAdminDecision`, матчи (`startsAt` ↑, `id` ↑) с `status`, счётом, `source`, `overriddenAt`, `providerSyncedAt`, `attentionReasons` (те же правила, что очередь «Требует внимания», §6 «Match Center») и `predictions { total, HOME, DRAW, AWAY }` (учитываемые прогнозы, как карточка матча; распределение админу видно всегда).
+- `counts`: `inPlay` (§2.1); `picksComplete` — из `inPlay` участия с прогнозом на каждый не отменённый матч раунда; `picksMissing = inPlay − picksComplete` (до `lockAt` — кто выбудет за пропуск, после расчёта — сколько выбыли за пропуск, включая забаненных без прогноза); `survived`/`eliminated`/`banned` — как `survivedCount`/`eliminatedCount`/`bannedCount` (§2.1), `null` до `SETTLED`.
+- `rounds[].blockers` (что мешает закрытию/расчёту; вычисляются только при `Tournament.status ∈ {OPEN, RUNNING}` — `roundBlockersApply`; у `DRAFT` и `FINISHED` и у `SETTLED`-раундов — пусто; `phase` — с учётом статуса турнира, §2.1; порядок — как в таблице):
+
+| Код | Условие (`now = Clock.now()`) | `matchId` |
+|---|---|---|
+| `ON_HOLD_ALL_CANCELLED` | `holdReason = ALL_CANCELLED` | — |
+| `ON_HOLD_MATCH_MOVED` | `holdReason = MATCH_MOVED` | — |
+| `LOCK_PENDING` | `PENDING`, без паузы, `now >= lockAt` (воркер ещё не закрыл; дольше `LOCK_PENDING_WARN_MINUTES = 5` — UI подсказывает проверить воркер) | — |
+| `MATCH_NOT_STARTED` | `LOCKED`, матч `SCHEDULED`, `startsAt > now` | да |
+| `MATCH_IN_PROGRESS` | `LOCKED`, матч `LIVE` или (`SCHEDULED` и `startsAt <= now`), нет причины `RESULT_OVERDUE` | да |
+| `MATCH_RESULT_OVERDUE` | `LOCKED`, у матча причина `RESULT_OVERDUE` | да |
+| `MATCH_PROVIDER_POSTPONED` | `LOCKED`, у матча причина `PROVIDER_POSTPONED` (вместо `MATCH_NOT_STARTED`/`MATCH_IN_PROGRESS`/`MATCH_RESULT_OVERDUE`) | да |
+| `SETTLE_PENDING` | `LOCKED`, без паузы, все не отменённые матчи `FINISHED` | — |
+
+  Раунд `PENDING` с `now < lockAt` без паузы блокеров не имеет. Пауза (`ON_HOLD_*`) не мешает показывать блокеры матчей.
+- `blockers` турнира: `NO_ROUNDS` — статус `OPEN`/`RUNNING`, раундов нет; `NO_OPEN_ROUNDS` — `RUNNING`, `aliveCount ≥ 2`, нет раундов `PENDING`/`LOCKED` (SPEC §9 п.1).
+- `settlement` — только у `FINISHED`: `winners` (`publicName`, `walletSet`, `payoutStatus` выплаты этого турнира или `null`, порядок `publicName` ↑), `prizePerWinner`, `asset`, `payoutsPending`, `payoutsPaid`, `winnersWithoutWallet`. Выплаты отмечаются только в Payouts Queue; этот эндпоинт ничего не меняет.
+- **Live в админке:** экран прогресса открывает поток `GET /api/tournaments/:id/live` (§2.1) как сигнал изменений и на каждое событие, кроме `ping`, перечитывает `GET .../progress` (не чаще раза в 1 с); без SSE — опрос `progress` каждые 15 с. Для `DRAFT` (поток 404) — без live.
+
 ### Users
 | Метод | Путь | Описание | Аудит |
 |---|---|---|---|
@@ -506,6 +598,14 @@ Backend реализует, Frontend интегрируется строго п�
 
 Ожидаемые KPI сразу после `seed` (BE-20): `totalUsers` = число ADMIN + 8; `activeTournaments` = 3; `todaysFixtures` = 5 (`r2m1`, `r2m2`, `basket1`, `pendingToday`, `liveToday`); `pendingResults` = 3 (`pendingToday`, `liveToday`, `pendingYesterday`).
 
+**Ожидаемо сразу после `seed` для сетки, пиков и прогресса (GGG-164, BE-49…BE-54).**
+- `GET /api/tournaments/{tRunning}/grid` без сессии: `tournament.status = RUNNING`, `aliveCount = 2`, `totalCount = 2`, `currentRoundId = tRunR2`, `winners = []`, `my = null`; 2 раунда: `tRunR1` — `phase = SETTLED`, `survivedCount = 2`, `eliminatedCount = 0`, `bannedCount = 0`, `picksRevealed = true`, у `r1m1` `picks = { revealed: true, total: 2, HOME: 2, DRAW: 0, AWAY: 0 }`; `tRunR2` — `phase = OPEN`, `picksOpen = true`, `picksRevealed = false`, у `r2m1`/`r2m2` `picks.revealed = false`, `HOME/DRAW/AWAY = null`, счётчики раунда `null`.
+- С сессией `p1` (`login-as`): `my.status = ALIVE`, `my.rounds[0].result = SURVIVED`, исходы `r1m1`, `r1m2` — `CORRECT`; `my.rounds[1].result = PENDING`, исходы `r2m*` — `OPEN` (прогнозов в `tRunR2` после `seed` нет).
+- `GET .../rounds/{tRunR1}/picks`: `revealed = true`, 2 строки: `SeedAlpha` (`isMe` у `p1`), затем `Player-…` у `p2`, обе `result = SURVIVED`. `GET .../rounds/{tRunR2}/picks`: `revealed = false`, `items = []`, `revealAt = now+2h`.
+- `GET /api/admin/tournaments/{tDraft}/readiness`: `ready = false`, `blockers = [{ code: "NO_ROUNDS", roundId: null, matchId: null }]`; `POST .../publish` — 409 `TOURNAMENT_NOT_READY`.
+- `GET /api/admin/tournaments/{tRunning}/progress`: `canFinish = true`, `blockers = []`; `tRunR1` — `counts = { inPlay: 2, picksComplete: 2, picksMissing: 0, survived: 2, eliminated: 0, banned: 0 }`, `blockers = []`; `tRunR2` — `phase = OPEN`, `counts.inPlay = 2`, `picksComplete = 0`, `picksMissing = 2`, `blockers = []`. После сдвига часов на `+2h1m` и тика воркера: `tRunR2` `LOCKED`, `phase = CLOSED`, блокеры `MATCH_NOT_STARTED` для `r2m1`, `r2m2`.
+- Действия симулятора (часы, результат матча, расчёт, синк fake-провайдера, импорт) публикуют live-изменения так же, как воркер и админ (§8 «Live-публикация»); сдвиг/сброс часов — широковещательно (`kind = "clock"`): все открытые потоки получают `snapshot` с новым `serverNow`.
+
 ## 8. Фоновые задачи (worker, не HTTP)
 - Синк матчей из `SportsProvider` (API-Sports: API-Football и API-Basketball; fake на staging/preview). Не перезаписывает статус/результат матча, у которого `overriddenAt` не `null` (ручное решение админа приоритетно), матча `SETTLED`-раунда и матча, уже отменённого синком.
 - **Маппинг статусов провайдера** (SPEC §9 п.8): scheduled / not started → `SCHEDULED`; in play (таймы, перерыв, овертайм) → `LIVE`; finished (в т.ч. после овертайма / пенальти — победитель по итоговому результату провайдера) → `FINISHED` с `winner` и счётом; **cancelled / abandoned / awarded без результата → `CANCELLED`** (никто не выбывает; раунд с одними отменёнными матчами → `needsAdminDecision = true`).
@@ -528,3 +628,4 @@ Backend реализует, Frontend интегрируется строго п�
   - `A ≥ 2` → без изменений (турнир остаётся `RUNNING`, даже если раундов `PENDING`/`LOCKED` больше нет). Ручной `FINISHED` — кандидаты = все `ALIVE`.
   - **Тайбрейк кандидатов:** `WINNER` — кандидаты с максимальным числом точно угаданных `skillScore` в турнире (по `Match.homeScore`/`awayScore`, только матчи раундов турнира); при равенстве — все равные. Остальные кандидаты → `ELIMINATED`, `eliminationReason = ROUND`, `eliminatedInRound` = индекс рассчитанного раунда (при ручном `FINISHED` — последнего `SETTLED`, `null`, если его нет). У `WINNER` `eliminatedInRound = null`, `eliminationReason = null`.
   - При назначении `WINNER` фиксируется `Tournament.prizePerWinner` и создаются выплаты (§6 «Создание выплаты»). Покрывается unit-тестами Vitest: `A = 1`, `A = 0` (тайбрейк: один лучший / делёж при равенстве), `A ≥ 2` без раундов, ручной `FINISHED` с тайбрейком, повторный запуск, пересчёт с «воскрешением».
+- **Live-публикация (GGG-164, SPEC §11.6).** После **коммита** каждой транзакции, меняющей данные сетки — синк/импорт/resync матча, override/отмена/перенос времени, сохранение или изменение прогноза игроком (`kind = "match"`, `matchIds` — матчи прогноза: обновляет `picks.total` в событии `match`; распределение 1/X/2 до `lockAt` по-прежнему `null`), закрытие приёма и пауза, расчёт и пересчёт, перенос и правка раунда, статус турнира, вступление, бан, действия симулятора, — пишущий процесс (web или worker) публикует в Redis pub/sub сообщение `liveUpdateMessageSchema` `{ tournamentId, kind: "match" | "round" | "tournament" | "entries" | "clock", matchIds? }` в канал `live:tournament:<id>` (`liveTournamentChannel`), сдвиг часов симулятора — в `live:all` (`tournamentId = null`). Матч без раунда сообщений не порождает. Сообщение — только сигнал: данные для клиента web читает из БД сам (`kind = "match"` → событие `match` по каждому `matchId`; прочие → `snapshot`). Ошибка публикации логируется и не откатывает транзакцию; потерянное сообщение компенсируется снимком при переподключении и polling (§2.1). Новой таблицы нет. Частота синка живых матчей не меняется (§8 «Квота», SPEC §10.3–10.4).

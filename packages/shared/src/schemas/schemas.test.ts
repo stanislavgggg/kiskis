@@ -82,7 +82,7 @@ describe('adminMatchOverrideSchema', () => {
 
 describe('audit meta', () => {
   it('has schema for each AdminAction of prisma enum', () => {
-    expect(ADMIN_ACTIONS).toHaveLength(19);
+    expect(ADMIN_ACTIONS).toHaveLength(20); // 19 MVP + ROUND_DELETE (GGG-164)
   });
   it('rejects PII keys at any depth', () => {
     for (const a of ADMIN_ACTIONS) {
