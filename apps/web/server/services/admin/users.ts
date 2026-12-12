@@ -2,6 +2,7 @@ import type { User } from '@kiskis/db';
 import { lockTournament } from '@kiskis/engine';
 import type { PaginationQuery } from '@kiskis/shared';
 import type { ServiceDeps } from '../common';
+import { queueLive } from '../../live/collect';
 import { notFound, paginate, writeAudit } from './common';
 
 function userDto(u: User, multiAccountFlag: boolean) {
@@ -122,6 +123,9 @@ export async function banUser(deps: ServiceDeps, actorId: string, id: string) {
           deletedPayoutIds: pending.map((p) => p.id),
         },
       });
+      // Бан меняет статусы и счётчики участий → снимок для каждого затронутого турнира.
+      for (const tid of new Set(entries.map((e) => e.tournamentId)))
+        queueLive({ tournamentId: tid, kind: 'round' });
       return { user: banned, changed: true };
     },
     { timeout: 30_000 },

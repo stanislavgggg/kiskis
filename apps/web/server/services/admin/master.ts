@@ -87,7 +87,9 @@ export async function publishTournament(deps: ServiceDeps, actorId: string, tour
       );
     const { blockers, warnings } = readinessOf(t, deps.clock.now());
     if (blockers.length > 0)
-      throw new ApiError('TOURNAMENT_NOT_READY', 'Tournament is not ready to publish', { blockers });
+      throw new ApiError('TOURNAMENT_NOT_READY', 'Tournament is not ready to publish', {
+        blockers,
+      });
     const updated = await tx.tournament.update({
       where: { id: tournamentId },
       data: { status: 'OPEN' },
@@ -108,7 +110,10 @@ export async function publishTournament(deps: ServiceDeps, actorId: string, tour
 /** `DELETE /api/admin/rounds/:roundId` — только в `DRAFT`; следующие раунды сдвигаются на −1 по одному (index ↑). */
 export async function deleteRound(deps: ServiceDeps, actorId: string, roundId: string) {
   return deps.db.$transaction(async (tx) => {
-    const head = await tx.round.findUnique({ where: { id: roundId }, select: { tournamentId: true } });
+    const head = await tx.round.findUnique({
+      where: { id: roundId },
+      select: { tournamentId: true },
+    });
     if (!head) throw notFound('Round');
     const tournamentId = head.tournamentId;
     await lockTournamentAndRounds(tx, tournamentId);
@@ -174,7 +179,16 @@ export interface ProgressSrcMatch {
   source: 'API' | 'MANUAL';
   overriddenAt: Date | null;
   providerSyncedAt: Date | null;
-  providerStatus: 'SCHEDULED' | 'LIVE' | 'FINISHED' | 'POSTPONED' | 'SUSPENDED' | 'ABANDONED' | 'CANCELLED' | 'AWARDED' | null;
+  providerStatus:
+    | 'SCHEDULED'
+    | 'LIVE'
+    | 'FINISHED'
+    | 'POSTPONED'
+    | 'SUSPENDED'
+    | 'ABANDONED'
+    | 'CANCELLED'
+    | 'AWARDED'
+    | null;
   providerWinner: Pick | null;
   providerHomeScore: number | null;
   providerAwayScore: number | null;
@@ -228,7 +242,12 @@ export function assembleProgress(src: ProgressSource): AdminTournamentProgressRe
   const outRounds = rounds.map((r) => {
     const matches = [...r.matches].sort(byStart);
     const phase = computeRoundPhase(
-      { status: r.status, lockAt: r.lockAt, needsAdminDecision: r.needsAdminDecision, tournamentStatus: t.status },
+      {
+        status: r.status,
+        lockAt: r.lockAt,
+        needsAdminDecision: r.needsAdminDecision,
+        tournamentStatus: t.status,
+      },
       now,
     );
     const inPlay = src.entries.filter((e) => isInPlayInRound(e, r.index));
@@ -238,18 +257,37 @@ export function assembleProgress(src: ProgressSource): AdminTournamentProgressRe
     ).length;
     const settled = r.status === 'SETTLED';
     const eliminated = settled
-      ? src.entries.filter((e) => e.status === 'ELIMINATED' && e.eliminatedInRound === r.index && e.eliminationReason === 'ROUND').length
+      ? src.entries.filter(
+          (e) =>
+            e.status === 'ELIMINATED' &&
+            e.eliminatedInRound === r.index &&
+            e.eliminationReason === 'ROUND',
+        ).length
       : null;
     const banned = settled
-      ? src.entries.filter((e) => e.status === 'ELIMINATED' && e.eliminatedInRound === r.index && e.eliminationReason === 'BAN').length
+      ? src.entries.filter(
+          (e) =>
+            e.status === 'ELIMINATED' &&
+            e.eliminatedInRound === r.index &&
+            e.eliminationReason === 'BAN',
+        ).length
       : null;
-    const ctx = { round: { status: r.status, needsAdminDecision: r.needsAdminDecision }, tournamentStatus: t.status };
+    const ctx = {
+      round: { status: r.status, needsAdminDecision: r.needsAdminDecision },
+      tournamentStatus: t.status,
+    };
     return {
       id: r.id,
       index: r.index,
       status: r.status,
       phase,
-      holdReason: phase === 'ON_HOLD' ? computeHoldReason(true, matches.map((m) => m.status)) : null,
+      holdReason:
+        phase === 'ON_HOLD'
+          ? computeHoldReason(
+              true,
+              matches.map((m) => m.status),
+            )
+          : null,
       lockAt: iso(r.lockAt),
       postponedAt: r.postponedAt ? iso(r.postponedAt) : null,
       needsAdminDecision: r.needsAdminDecision,
@@ -288,7 +326,9 @@ export function assembleProgress(src: ProgressSource): AdminTournamentProgressRe
         eliminated,
         banned,
       },
-      blockers: roundBlockersApply(t.status) ? computeRoundBlockers({ ...r, matches }, t.status, now) : [],
+      blockers: roundBlockersApply(t.status)
+        ? computeRoundBlockers({ ...r, matches }, t.status, now)
+        : [],
     };
   });
 

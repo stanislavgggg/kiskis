@@ -9,4 +9,3 @@ export const GET = api(async (ctx) => {
   const body = await getTournamentGrid(ctx.deps, ctx.params.id!, userId);
   return Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
 });
-

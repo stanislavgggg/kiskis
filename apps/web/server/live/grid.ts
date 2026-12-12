@@ -108,10 +108,13 @@ const byStart = (a: GridSrcMatch, b: GridSrcMatch) =>
   a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id);
 
 /** `currentRound` (API_CONTRACT §2): минимальный index в PENDING/LOCKED. */
-export function currentRoundId(rounds: ReadonlyArray<{ id: string; index: number; status: RoundStatus }>): string | null {
+export function currentRoundId(
+  rounds: ReadonlyArray<{ id: string; index: number; status: RoundStatus }>,
+): string | null {
   let best: { id: string; index: number } | null = null;
   for (const r of rounds)
-    if ((r.status === 'PENDING' || r.status === 'LOCKED') && (!best || r.index < best.index)) best = r;
+    if ((r.status === 'PENDING' || r.status === 'LOCKED') && (!best || r.index < best.index))
+      best = r;
   return best?.id ?? null;
 }
 
@@ -130,7 +133,9 @@ export function roundAggregates(groups: readonly EntryGroup[], roundIndex: numbe
   return { inPlay, eliminated, banned, survived: inPlay - eliminated - banned };
 }
 
-export function lastSettledIndex(rounds: ReadonlyArray<{ index: number; status: RoundStatus }>): number | null {
+export function lastSettledIndex(
+  rounds: ReadonlyArray<{ index: number; status: RoundStatus }>,
+): number | null {
   const idx = rounds.filter((r) => r.status === 'SETTLED').map((r) => r.index);
   return idx.length ? Math.max(...idx) : null;
 }
@@ -178,7 +183,9 @@ function gridMatch(m: GridSrcMatch, revealed: boolean, counts: PickCount | undef
 export function assembleGrid(src: GridSource): TournamentGridResponse {
   const { now, tournament } = src;
   const rounds = [...src.rounds].sort((a, b) => a.index - b.index);
-  const aliveCount = src.entryGroups.filter((g) => g.status === 'ALIVE').reduce((s, g) => s + g.count, 0);
+  const aliveCount = src.entryGroups
+    .filter((g) => g.status === 'ALIVE')
+    .reduce((s, g) => s + g.count, 0);
   const totalCount = src.entryGroups.reduce((s, g) => s + g.count, 0);
   const settledLast = lastSettledIndex(rounds);
 
@@ -193,7 +200,13 @@ export function assembleGrid(src: GridSource): TournamentGridResponse {
       index: r.index,
       status: r.status,
       phase,
-      holdReason: phase === 'ON_HOLD' ? computeHoldReason(true, matches.map((m) => m.status)) : null,
+      holdReason:
+        phase === 'ON_HOLD'
+          ? computeHoldReason(
+              true,
+              matches.map((m) => m.status),
+            )
+          : null,
       lockAt: iso(r.lockAt),
       postponedAt: r.postponedAt ? iso(r.postponedAt) : null,
       picksOpen: arePicksOpen(pi, now),
@@ -372,7 +385,10 @@ export async function loadGridSource(
           eliminatedInRound: viewerEntry.eliminatedInRound,
           eliminationReason: viewerEntry.eliminationReason,
           picks: new Map(
-            viewerEntry.predictions.map((p) => [p.matchId, { pick: p.pick, skillScore: p.skillScore }]),
+            viewerEntry.predictions.map((p) => [
+              p.matchId,
+              { pick: p.pick, skillScore: p.skillScore },
+            ]),
           ),
         }
       : null,
@@ -395,7 +411,9 @@ export function matchEventFromGrid(grid: TournamentGridResponse, matchId: string
   for (const r of grid.rounds) {
     const match = r.matches.find((m) => m.id === matchId);
     if (match) {
-      const my = grid.my?.rounds.find((x) => x.roundId === r.id)?.matches.find((x) => x.matchId === matchId);
+      const my = grid.my?.rounds
+        .find((x) => x.roundId === r.id)
+        ?.matches.find((x) => x.matchId === matchId);
       return { serverNow: grid.serverNow, roundId: r.id, match, my: my ?? null };
     }
   }
@@ -449,7 +467,10 @@ export async function getRoundPicks(
       take: query.limit + 1,
       include: { user: { select: { id: true, displayName: true } } },
     }),
-    deps.db.round.findMany({ where: { tournamentId: t.id }, select: { index: true, status: true } }),
+    deps.db.round.findMany({
+      where: { tournamentId: t.id },
+      select: { index: true, status: true },
+    }),
   ]);
   const page = entries.slice(0, query.limit);
   const matchIds = [...round.matches]

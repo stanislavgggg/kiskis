@@ -2,7 +2,7 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { getPrisma } from '@kiskis/db';
 import { createSportsProvider } from '@kiskis/engine';
-import { OffsetClock, createClock, loadConfig } from '@kiskis/shared';
+import { OffsetClock, createClock, loadConfig, publishLiveMessage } from '@kiskis/shared';
 import { SYNC_JOB, TICK_JOB, TICK_QUEUE, processJob, type WorkerDeps } from './tick';
 
 const config = loadConfig();
@@ -22,6 +22,7 @@ const deps: WorkerDeps = {
   appEnv: config.APP_ENV,
   provider,
   log: (msg, extra) => console.log(`[worker] ${msg}`, extra ?? ''),
+  publishLive: (msg) => publishLiveMessage(connection, msg),
 };
 
 const TICK_EVERY_MS = 30_000;

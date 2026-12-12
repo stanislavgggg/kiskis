@@ -112,12 +112,17 @@ export function mkEntry(
 }
 
 /** Подменяет Deps: сессия определяется заголовком `x-test-user` (id пользователя) — как будто Auth.js вернул JWT.sub. */
-export function useTestDeps(clock: Clock, provider: SportsProvider | null = null): Deps {
+export function useTestDeps(
+  clock: Clock,
+  provider: SportsProvider | null = null,
+  extra: Partial<Deps> = {},
+): Deps {
   const deps: Deps = {
     db,
     clock,
     getSessionUserId: async (req) => req.headers.get('x-test-user'),
     getProvider: () => provider,
+    ...extra,
   };
   setTestDeps(deps);
   return deps;

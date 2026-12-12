@@ -29,20 +29,34 @@ const mkMatch = (over: Partial<BlockerMatchInput> = {}): BlockerMatchInput => ({
 });
 
 describe('computeAttentionReasons', () => {
-  const ctx = { round: { status: 'LOCKED' as const, needsAdminDecision: false }, tournamentStatus: 'RUNNING' as const };
+  const ctx = {
+    round: { status: 'LOCKED' as const, needsAdminDecision: false },
+    tournamentStatus: 'RUNNING' as const,
+  };
   it('RESULT_OVERDUE — граница ровно 180 минут включительно', () => {
-    expect(computeAttentionReasons(mkMatch({ startsAt: at(-180) }), ctx, NOW)).toEqual(['RESULT_OVERDUE']);
+    expect(computeAttentionReasons(mkMatch({ startsAt: at(-180) }), ctx, NOW)).toEqual([
+      'RESULT_OVERDUE',
+    ]);
     expect(computeAttentionReasons(mkMatch({ startsAt: at(-179) }), ctx, NOW)).toEqual([]);
-    expect(computeAttentionReasons(mkMatch({ status: 'FINISHED', startsAt: at(-500) }), ctx, NOW)).toEqual([]);
+    expect(
+      computeAttentionReasons(mkMatch({ status: 'FINISHED', startsAt: at(-500) }), ctx, NOW),
+    ).toEqual([]);
   });
   it('PROVIDER_POSTPONED не для FINISHED/CANCELLED', () => {
     const m = mkMatch({ providerStatus: 'SUSPENDED' });
     expect(computeAttentionReasons(m, ctx, NOW)).toEqual(['PROVIDER_POSTPONED']);
-    expect(computeAttentionReasons({ ...m, status: 'CANCELLED' }, ctx, NOW)).toContain('CANCELLED_IN_ACTIVE_ROUND');
-    expect(computeAttentionReasons({ ...m, status: 'CANCELLED' }, ctx, NOW)).not.toContain('PROVIDER_POSTPONED');
+    expect(computeAttentionReasons({ ...m, status: 'CANCELLED' }, ctx, NOW)).toContain(
+      'CANCELLED_IN_ACTIVE_ROUND',
+    );
+    expect(computeAttentionReasons({ ...m, status: 'CANCELLED' }, ctx, NOW)).not.toContain(
+      'PROVIDER_POSTPONED',
+    );
   });
   it('PROVIDER_MISMATCH: финал провайдера vs матч; отмена провайдера', () => {
-    const fin: Partial<AttentionMatchInput> = { providerStatus: 'FINISHED', providerWinner: 'HOME' };
+    const fin: Partial<AttentionMatchInput> = {
+      providerStatus: 'FINISHED',
+      providerWinner: 'HOME',
+    };
     expect(computeAttentionReasons(mkMatch(fin), ctx, NOW)).toContain('PROVIDER_MISMATCH');
     expect(
       computeAttentionReasons(mkMatch({ ...fin, status: 'FINISHED', winner: 'HOME' }), ctx, NOW),
@@ -53,36 +67,81 @@ describe('computeAttentionReasons', () => {
     // счёт сравнивается, только если оба известны
     expect(
       computeAttentionReasons(
-        mkMatch({ ...fin, status: 'FINISHED', winner: 'HOME', homeScore: 2, awayScore: 0, providerHomeScore: 1, providerAwayScore: 0 }),
+        mkMatch({
+          ...fin,
+          status: 'FINISHED',
+          winner: 'HOME',
+          homeScore: 2,
+          awayScore: 0,
+          providerHomeScore: 1,
+          providerAwayScore: 0,
+        }),
         ctx,
         NOW,
       ),
     ).toContain('PROVIDER_MISMATCH');
     expect(
       computeAttentionReasons(
-        mkMatch({ ...fin, status: 'FINISHED', winner: 'HOME', homeScore: null, awayScore: null, providerHomeScore: 1, providerAwayScore: 0 }),
+        mkMatch({
+          ...fin,
+          status: 'FINISHED',
+          winner: 'HOME',
+          homeScore: null,
+          awayScore: null,
+          providerHomeScore: 1,
+          providerAwayScore: 0,
+        }),
         ctx,
         NOW,
       ),
     ).not.toContain('PROVIDER_MISMATCH');
-    expect(computeAttentionReasons(mkMatch({ providerStatus: 'ABANDONED' }), ctx, NOW)).toContain('PROVIDER_MISMATCH');
-    expect(computeAttentionReasons(mkMatch({ providerStatus: 'AWARDED' }), ctx, NOW)).toContain('PROVIDER_MISMATCH');
+    expect(computeAttentionReasons(mkMatch({ providerStatus: 'ABANDONED' }), ctx, NOW)).toContain(
+      'PROVIDER_MISMATCH',
+    );
+    expect(computeAttentionReasons(mkMatch({ providerStatus: 'AWARDED' }), ctx, NOW)).toContain(
+      'PROVIDER_MISMATCH',
+    );
     expect(
-      computeAttentionReasons(mkMatch({ providerStatus: 'AWARDED', providerWinner: 'HOME', status: 'FINISHED', winner: 'HOME' }), ctx, NOW),
+      computeAttentionReasons(
+        mkMatch({
+          providerStatus: 'AWARDED',
+          providerWinner: 'HOME',
+          status: 'FINISHED',
+          winner: 'HOME',
+        }),
+        ctx,
+        NOW,
+      ),
     ).toEqual([]);
   });
   it('CANCELLED_IN_ACTIVE_ROUND и ROUND_NEEDS_DECISION только для активного раунда', () => {
-    const paused = { round: { status: 'LOCKED' as const, needsAdminDecision: true }, tournamentStatus: 'RUNNING' as const };
+    const paused = {
+      round: { status: 'LOCKED' as const, needsAdminDecision: true },
+      tournamentStatus: 'RUNNING' as const,
+    };
     expect(computeAttentionReasons(mkMatch({ status: 'CANCELLED' }), paused, NOW)).toEqual([
       'CANCELLED_IN_ACTIVE_ROUND',
       'ROUND_NEEDS_DECISION',
     ]);
-    const settled = { round: { status: 'SETTLED' as const, needsAdminDecision: false }, tournamentStatus: 'RUNNING' as const };
+    const settled = {
+      round: { status: 'SETTLED' as const, needsAdminDecision: false },
+      tournamentStatus: 'RUNNING' as const,
+    };
     expect(computeAttentionReasons(mkMatch({ status: 'CANCELLED' }), settled, NOW)).toEqual([]);
     expect(
-      computeAttentionReasons(mkMatch({ status: 'CANCELLED' }), { round: ctx.round, tournamentStatus: 'FINISHED' }, NOW),
+      computeAttentionReasons(
+        mkMatch({ status: 'CANCELLED' }),
+        { round: ctx.round, tournamentStatus: 'FINISHED' },
+        NOW,
+      ),
     ).toEqual([]);
-    expect(computeAttentionReasons(mkMatch({ status: 'CANCELLED' }), { round: null, tournamentStatus: null }, NOW)).toEqual([]);
+    expect(
+      computeAttentionReasons(
+        mkMatch({ status: 'CANCELLED' }),
+        { round: null, tournamentStatus: null },
+        NOW,
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -107,12 +166,24 @@ describe('computeRoundBlockers', () => {
   const codes = (b: { code: string }[]) => b.map((x) => x.code);
 
   it('PENDING до lockAt без паузы — пусто; после lockAt — LOCK_PENDING', () => {
-    const r = { status: 'PENDING' as const, lockAt: at(30), needsAdminDecision: false, matches: [mkMatch()] };
+    const r = {
+      status: 'PENDING' as const,
+      lockAt: at(30),
+      needsAdminDecision: false,
+      matches: [mkMatch()],
+    };
     expect(computeRoundBlockers(r, 'RUNNING', NOW)).toEqual([]);
-    expect(codes(computeRoundBlockers({ ...r, lockAt: at(0) }, 'RUNNING', NOW))).toEqual(['LOCK_PENDING']);
+    expect(codes(computeRoundBlockers({ ...r, lockAt: at(0) }, 'RUNNING', NOW))).toEqual([
+      'LOCK_PENDING',
+    ]);
   });
   it('пауза не показывает LOCK_PENDING, но показывает причину', () => {
-    const r = { status: 'PENDING' as const, lockAt: at(-1), needsAdminDecision: true, matches: [mkMatch({ status: 'CANCELLED' })] };
+    const r = {
+      status: 'PENDING' as const,
+      lockAt: at(-1),
+      needsAdminDecision: true,
+      matches: [mkMatch({ status: 'CANCELLED' })],
+    };
     expect(codes(computeRoundBlockers(r, 'OPEN', NOW))).toEqual(['ON_HOLD_ALL_CANCELLED']);
     const r2 = { ...r, matches: [mkMatch()] };
     expect(codes(computeRoundBlockers(r2, 'OPEN', NOW))).toEqual(['ON_HOLD_MATCH_MOVED']);
@@ -136,13 +207,25 @@ describe('computeRoundBlockers', () => {
     ]);
   });
   it('SETTLE_PENDING: все не отменённые FINISHED; отменённые не мешают', () => {
-    const r = lockedRound([mkMatch({ id: 'a', status: 'FINISHED' }), mkMatch({ id: 'b', status: 'CANCELLED' })]);
-    expect(computeRoundBlockers(r, 'RUNNING', NOW)).toEqual([{ code: 'SETTLE_PENDING', matchId: null }]);
+    const r = lockedRound([
+      mkMatch({ id: 'a', status: 'FINISHED' }),
+      mkMatch({ id: 'b', status: 'CANCELLED' }),
+    ]);
+    expect(computeRoundBlockers(r, 'RUNNING', NOW)).toEqual([
+      { code: 'SETTLE_PENDING', matchId: null },
+    ]);
     // пауза: SETTLE_PENDING нет
-    expect(codes(computeRoundBlockers({ ...r, needsAdminDecision: true }, 'RUNNING', NOW))).toEqual(['ON_HOLD_MATCH_MOVED']);
+    expect(codes(computeRoundBlockers({ ...r, needsAdminDecision: true }, 'RUNNING', NOW))).toEqual(
+      ['ON_HOLD_MATCH_MOVED'],
+    );
   });
   it('DRAFT / FINISHED / SETTLED — пусто (нет ложного LOCK_PENDING)', () => {
-    const r = { status: 'PENDING' as const, lockAt: at(-100), needsAdminDecision: false, matches: [mkMatch()] };
+    const r = {
+      status: 'PENDING' as const,
+      lockAt: at(-100),
+      needsAdminDecision: false,
+      matches: [mkMatch()],
+    };
     expect(computeRoundBlockers(r, 'DRAFT', NOW)).toEqual([]);
     expect(computeRoundBlockers(r, 'FINISHED', NOW)).toEqual([]);
     expect(computeRoundBlockers({ ...r, status: 'SETTLED' }, 'RUNNING', NOW)).toEqual([]);
@@ -151,22 +234,42 @@ describe('computeRoundBlockers', () => {
 
 describe('computeTournamentBlockers / computeCanFinish', () => {
   it('NO_ROUNDS для OPEN/RUNNING; NO_OPEN_ROUNDS только RUNNING и alive ≥ 2', () => {
-    expect(computeTournamentBlockers({ status: 'OPEN', aliveCount: 0, rounds: [] })).toEqual([{ code: 'NO_ROUNDS' }]);
+    expect(computeTournamentBlockers({ status: 'OPEN', aliveCount: 0, rounds: [] })).toEqual([
+      { code: 'NO_ROUNDS' },
+    ]);
     expect(computeTournamentBlockers({ status: 'DRAFT', aliveCount: 0, rounds: [] })).toEqual([]);
     expect(
-      computeTournamentBlockers({ status: 'RUNNING', aliveCount: 2, rounds: [{ status: 'SETTLED' }] }),
+      computeTournamentBlockers({
+        status: 'RUNNING',
+        aliveCount: 2,
+        rounds: [{ status: 'SETTLED' }],
+      }),
     ).toEqual([{ code: 'NO_OPEN_ROUNDS' }]);
     expect(
-      computeTournamentBlockers({ status: 'RUNNING', aliveCount: 1, rounds: [{ status: 'SETTLED' }] }),
+      computeTournamentBlockers({
+        status: 'RUNNING',
+        aliveCount: 1,
+        rounds: [{ status: 'SETTLED' }],
+      }),
     ).toEqual([]);
     expect(
-      computeTournamentBlockers({ status: 'RUNNING', aliveCount: 3, rounds: [{ status: 'PENDING' }] }),
+      computeTournamentBlockers({
+        status: 'RUNNING',
+        aliveCount: 3,
+        rounds: [{ status: 'PENDING' }],
+      }),
     ).toEqual([]);
   });
   it('canFinish: RUNNING и нет LOCKED без паузы', () => {
-    expect(computeCanFinish('RUNNING', [{ status: 'PENDING', needsAdminDecision: false }])).toBe(true);
-    expect(computeCanFinish('RUNNING', [{ status: 'LOCKED', needsAdminDecision: false }])).toBe(false);
-    expect(computeCanFinish('RUNNING', [{ status: 'LOCKED', needsAdminDecision: true }])).toBe(true);
+    expect(computeCanFinish('RUNNING', [{ status: 'PENDING', needsAdminDecision: false }])).toBe(
+      true,
+    );
+    expect(computeCanFinish('RUNNING', [{ status: 'LOCKED', needsAdminDecision: false }])).toBe(
+      false,
+    );
+    expect(computeCanFinish('RUNNING', [{ status: 'LOCKED', needsAdminDecision: true }])).toBe(
+      true,
+    );
     expect(computeCanFinish('OPEN', [])).toBe(false);
   });
 });
@@ -198,10 +301,16 @@ describe('computeReadiness', () => {
   });
   it('ROUND_NO_MATCHES, ROUND_LOCK_IN_PAST (граница lockAt = now), ROUND_ON_HOLD', () => {
     const r = computeReadiness(
-      base({ rounds: [{ id: 'r1', index: 1, lockAt: at(0), needsAdminDecision: true, matches: [] }] }),
+      base({
+        rounds: [{ id: 'r1', index: 1, lockAt: at(0), needsAdminDecision: true, matches: [] }],
+      }),
       NOW,
     );
-    expect(r.blockers.map((b) => b.code)).toEqual(['ROUND_NO_MATCHES', 'ROUND_LOCK_IN_PAST', 'ROUND_ON_HOLD']);
+    expect(r.blockers.map((b) => b.code)).toEqual([
+      'ROUND_NO_MATCHES',
+      'ROUND_LOCK_IN_PAST',
+      'ROUND_ON_HOLD',
+    ]);
   });
   it('ROUND_LOCK_AFTER_KICKOFF не для отменённого матча; NOT_PREDICTABLE и SPORT_MISMATCH', () => {
     const r = computeReadiness(
@@ -234,12 +343,21 @@ describe('computeReadiness', () => {
     const r = computeReadiness(
       base({
         rounds: [
-          { id: 'r1', index: 1, lockAt: at(-10), needsAdminDecision: false, matches: [{ id: 'm', sport: 'FOOTBALL', status: 'SCHEDULED', startsAt: at(0) }] },
+          {
+            id: 'r1',
+            index: 1,
+            lockAt: at(-10),
+            needsAdminDecision: false,
+            matches: [{ id: 'm', sport: 'FOOTBALL', status: 'SCHEDULED', startsAt: at(0) }],
+          },
         ],
       }),
       NOW,
     );
-    expect(r.blockers.map((b) => b.code)).toEqual(['ROUND_LOCK_IN_PAST', 'ROUND_MATCH_NOT_PREDICTABLE']);
+    expect(r.blockers.map((b) => b.code)).toEqual([
+      'ROUND_LOCK_IN_PAST',
+      'ROUND_MATCH_NOT_PREDICTABLE',
+    ]);
   });
   it('предупреждения: PRIZE_POOL_ZERO, END_BEFORE_LAST_MATCH, ROUND_ORDER, FIRST_LOCK_SOON (границы)', () => {
     const w = computeReadiness(
@@ -247,8 +365,20 @@ describe('computeReadiness', () => {
         prizePool: '0.00',
         endAt: at(100),
         rounds: [
-          { id: 'r1', index: 1, lockAt: at(59), needsAdminDecision: false, matches: [{ id: 'm1', sport: 'FOOTBALL', status: 'SCHEDULED', startsAt: at(200) }] },
-          { id: 'r2', index: 2, lockAt: at(59), needsAdminDecision: false, matches: [{ id: 'm2', sport: 'FOOTBALL', status: 'SCHEDULED', startsAt: at(300) }] },
+          {
+            id: 'r1',
+            index: 1,
+            lockAt: at(59),
+            needsAdminDecision: false,
+            matches: [{ id: 'm1', sport: 'FOOTBALL', status: 'SCHEDULED', startsAt: at(200) }],
+          },
+          {
+            id: 'r2',
+            index: 2,
+            lockAt: at(59),
+            needsAdminDecision: false,
+            matches: [{ id: 'm2', sport: 'FOOTBALL', status: 'SCHEDULED', startsAt: at(300) }],
+          },
         ],
       }),
       NOW,
@@ -260,11 +390,30 @@ describe('computeReadiness', () => {
       { code: 'FIRST_LOCK_SOON', roundId: null, matchId: null },
     ]);
     // ровно 60 минут — уже не «скоро»
-    const edge = computeReadiness(base({ rounds: [{ id: 'r1', index: 1, lockAt: at(60), needsAdminDecision: false, matches: [{ id: 'm1', sport: 'FOOTBALL', status: 'SCHEDULED', startsAt: at(200) }] }] }), NOW);
+    const edge = computeReadiness(
+      base({
+        rounds: [
+          {
+            id: 'r1',
+            index: 1,
+            lockAt: at(60),
+            needsAdminDecision: false,
+            matches: [{ id: 'm1', sport: 'FOOTBALL', status: 'SCHEDULED', startsAt: at(200) }],
+          },
+        ],
+      }),
+      NOW,
+    );
     expect(edge.warnings).toEqual([]);
   });
   it('раунды обрабатываются по index ↑ независимо от порядка во входе', () => {
-    const mk = (id: string, index: number) => ({ id, index, lockAt: at(120 + index), needsAdminDecision: false, matches: [] });
+    const mk = (id: string, index: number) => ({
+      id,
+      index,
+      lockAt: at(120 + index),
+      needsAdminDecision: false,
+      matches: [],
+    });
     const r = computeReadiness(base({ rounds: [mk('b', 2), mk('a', 1)] }), NOW);
     expect(r.blockers.map((b) => b.roundId)).toEqual(['a', 'b']);
   });

@@ -121,6 +121,36 @@ describe.skipIf(!hasDb)('worker tick / sync', () => {
     expect(await db.entry.findMany({ orderBy: { id: 'asc' } })).toEqual(snap);
   });
 
+  it('live: тик публикует round-сигнал ровно один раз на изменение; повторный тик и сбой публикации — без эффекта', async () => {
+    const f = await fixture();
+    const clock = new TestClock(at(2 * H - 1000));
+    const sent: { tournamentId: string | null; kind: string }[] = [];
+    const d = deps(clock, {
+      publishLive: async (m) => {
+        sent.push(m);
+      },
+    });
+    await runTick(d);
+    expect(sent).toEqual([]); // до lockAt ничего не изменилось
+    clock.t = at(2 * H + 1000);
+    await runTick(d);
+    expect(sent).toEqual([{ tournamentId: f.t.id, kind: 'round' }]); // LOCKED
+    await runTick(d);
+    expect(sent).toHaveLength(1); // повторный тик идемпотентен — без двойных событий
+    await db.match.update({
+      where: { id: f.m.id },
+      data: { status: 'FINISHED', winner: 'HOME', homeScore: 1, awayScore: 0 },
+    });
+    await runTick(d);
+    expect(sent).toHaveLength(2); // расчёт
+    const failing = deps(clock, {
+      publishLive: async () => {
+        throw new Error('redis down');
+      },
+    });
+    await expect(runTick(failing)).resolves.toEqual({ locked: [], settled: [] });
+  });
+
   it('processJob направляет tick/sync; sync без провайдера — no-op; неизвестный job — undefined', async () => {
     const d = deps(new TestClock());
     expect(await processJob(d, { name: TICK_JOB, id: '1' })).toEqual({ locked: [], settled: [] });

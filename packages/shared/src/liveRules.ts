@@ -309,7 +309,9 @@ export function computeReadiness(input: ReadinessInput, now: Date) {
     warnings.push({ code: 'PRIZE_POOL_ZERO', roundId: null, matchId: null });
   const live = rounds.flatMap((r) => r.matches).filter((m) => m.status !== 'CANCELLED');
   if (live.length > 0) {
-    const last = [...live].sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime() || a.id.localeCompare(b.id))[0]!;
+    const last = [...live].sort(
+      (a, b) => b.startsAt.getTime() - a.startsAt.getTime() || a.id.localeCompare(b.id),
+    )[0]!;
     if (input.endAt.getTime() < last.startsAt.getTime())
       warnings.push({ code: 'END_BEFORE_LAST_MATCH', roundId: null, matchId: last.id });
   }

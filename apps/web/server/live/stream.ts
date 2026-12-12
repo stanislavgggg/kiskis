@@ -21,7 +21,10 @@ let perProcess = 0;
 /** Занять слот потока; сверх лимита — 429 `TOO_MANY_STREAMS`. Возвращает освобождение (идемпотентное). */
 export function acquireStreamSlot(ip: string | null): () => void {
   const key = ip ?? 'unknown';
-  if ((perIp.get(key) ?? 0) >= LIVE_LIMITS.maxStreamsPerIp || perProcess >= LIVE_LIMITS.maxStreamsPerProcess)
+  if (
+    (perIp.get(key) ?? 0) >= LIVE_LIMITS.maxStreamsPerIp ||
+    perProcess >= LIVE_LIMITS.maxStreamsPerProcess
+  )
     throw new ApiError('TOO_MANY_STREAMS', 'Too many open live streams');
   perIp.set(key, (perIp.get(key) ?? 0) + 1);
   perProcess++;

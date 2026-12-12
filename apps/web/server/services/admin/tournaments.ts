@@ -8,6 +8,7 @@ import {
 } from '@kiskis/shared';
 import type { z } from 'zod';
 import { isUniqueViolation, type ServiceDeps } from '../common';
+import { queueLive } from '../../live/collect';
 import { diffFields, notFound, paginate, tournamentDto, writeAudit } from './common';
 
 type CreateBody = z.infer<typeof adminTournamentCreateSchema>;
@@ -148,6 +149,7 @@ export async function patchTournament(
       entityId: id,
       meta: { changes },
     });
+    queueLive({ tournamentId: id, kind: 'tournament' });
     return tournamentDto(updated);
   });
 }
@@ -217,6 +219,7 @@ export async function setTournamentStatus(
         entityId: id,
         meta,
       });
+      queueLive({ tournamentId: id, kind: 'tournament' });
       return tournamentDto(await tx.tournament.findUniqueOrThrow({ where: { id } }));
     },
     { timeout: 30_000 },

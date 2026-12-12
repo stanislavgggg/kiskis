@@ -40,9 +40,9 @@ export async function flushLive(deps: Deps, items: Item[]): Promise<void> {
     const add = (m: LiveUpdateMessage) => {
       const key = `${m.tournamentId ?? '*'}|${m.kind}`;
       const prev = out.get(key);
-      if (!prev) out.set(key, { ...m, matchIds: m.matchIds ? [...new Set(m.matchIds)] : undefined });
-      else if (m.matchIds)
-        prev.matchIds = [...new Set([...(prev.matchIds ?? []), ...m.matchIds])];
+      if (!prev)
+        out.set(key, { ...m, matchIds: m.matchIds ? [...new Set(m.matchIds)] : undefined });
+      else if (m.matchIds) prev.matchIds = [...new Set([...(prev.matchIds ?? []), ...m.matchIds])];
     };
     for (const it of items) {
       if (it.type === 'message') add(it.msg);

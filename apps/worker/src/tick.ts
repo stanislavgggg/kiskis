@@ -16,6 +16,7 @@ import {
   isSimulatorEnabled,
   type AppEnv,
   type Clock,
+  type LiveUpdateMessage,
 } from '@kiskis/shared';
 
 export { SYNC_JOB, TICK_JOB, TICK_QUEUE };
@@ -29,6 +30,11 @@ export interface WorkerDeps {
   /** `null` — провайдер не настроен (нет API_SPORTS_KEY вне staging/preview): синк отключён. */
   provider: SportsProvider | null;
   log?: (msg: string, extra?: unknown) => void;
+  /**
+   * Публикация live-сигнала (Redis pub/sub, API_CONTRACT §8 «Live-публикация»). Вызывается только после коммита
+   * (результаты движка возвращаются после транзакций). Ошибка публикации не ломает тик. Нет — не публикуем.
+   */
+  publishLive?: (msg: LiveUpdateMessage) => Promise<unknown>;
 }
 
 export interface TickResult {
@@ -48,6 +54,12 @@ export async function runTick(deps: WorkerDeps): Promise<TickResult> {
   const settled = await settleReadyRounds(deps.db, onError);
   if (locked.length || settled.length)
     log(`tick: locked=${locked.length} settled=${settled.length}`);
+  // Идемпотентность: SKIPPED-результаты (повторный тик) ничего не меняли — сигналов не порождают.
+  const changedRounds = [
+    ...locked.filter((r) => r.outcome === 'LOCKED').map((r) => r.roundId),
+    ...settled.filter((r) => r.outcome === 'SETTLED').map((r) => r.roundId),
+  ];
+  await publishForRounds(deps, changedRounds);
   return { locked, settled };
 }
 
@@ -55,9 +67,55 @@ export async function runTick(deps: WorkerDeps): Promise<TickResult> {
 export async function runSync(deps: WorkerDeps): Promise<SyncResult | null> {
   if (!deps.provider) return null;
   await deps.refreshClock?.();
-  return runSyncIteration(deps.db, deps.provider, deps.clock, {
+  const res = await runSyncIteration(deps.db, deps.provider, deps.clock, {
     createFromWindow: isSimulatorEnabled(deps.appEnv),
   });
+  // Матчи без изменений (`matchIds` включает и их) сигнала не требуют.
+  if (res.created > 0 || res.updated > 0) await publishForMatches(deps, res.matchIds);
+  return res;
+}
+
+async function safePublish(deps: WorkerDeps, msg: LiveUpdateMessage): Promise<void> {
+  try {
+    await deps.publishLive?.(msg);
+  } catch (e) {
+    deps.log?.('live publish failed', e);
+  }
+}
+
+async function publishForRounds(deps: WorkerDeps, roundIds: string[]): Promise<void> {
+  if (!deps.publishLive || roundIds.length === 0) return;
+  try {
+    const rows = await deps.db.round.findMany({
+      where: { id: { in: roundIds } },
+      select: { tournamentId: true },
+    });
+    for (const tid of new Set(rows.map((r) => r.tournamentId)))
+      await safePublish(deps, { tournamentId: tid, kind: 'round' });
+  } catch (e) {
+    deps.log?.('live publish failed', e);
+  }
+}
+
+async function publishForMatches(deps: WorkerDeps, matchIds: string[]): Promise<void> {
+  if (!deps.publishLive || matchIds.length === 0) return;
+  try {
+    const rows = await deps.db.match.findMany({
+      where: { id: { in: matchIds }, roundId: { not: null } },
+      select: { id: true, round: { select: { tournamentId: true } } },
+    });
+    const byTournament = new Map<string, string[]>();
+    for (const m of rows)
+      if (m.round)
+        byTournament.set(m.round.tournamentId, [
+          ...(byTournament.get(m.round.tournamentId) ?? []),
+          m.id,
+        ]);
+    for (const [tournamentId, ids] of byTournament)
+      await safePublish(deps, { tournamentId, kind: 'match', matchIds: ids });
+  } catch (e) {
+    deps.log?.('live publish failed', e);
+  }
 }
 
 export async function processJob(
