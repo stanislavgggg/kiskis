@@ -41,7 +41,9 @@ test.describe('Главная / (аноним)', () => {
     await page.route('**/api/tournaments', list([]));
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Pick. Survive. Win');
-    await expect(page.getByTestId('landing-cta-tournaments')).toContainText(en.landing.ctaTournaments);
+    await expect(page.getByTestId('landing-cta-tournaments')).toContainText(
+      en.landing.ctaTournaments,
+    );
     await expect(page.getByTestId('how-it-works')).toBeVisible();
     await expect(page.getByTestId('landing-empty')).toBeVisible();
     await expectNoRawKeys(page, '/ (empty)');
