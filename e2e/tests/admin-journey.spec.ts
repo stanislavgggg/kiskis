@@ -127,10 +127,12 @@ test.describe('E2E-07 очередь выплат', () => {
     const player = await playerPage(U.p8);
     await player.goto('/profile');
     await expect(player.getByTestId('wallet-needed')).toBeVisible();
+    await player.getByTestId('wallet-needed-action').click();
     await player.getByTestId('wallet-input').fill(WALLET);
-    await player.getByTestId('profile-save').click();
+    await player.getByTestId('wallet-save').click();
     await expect(player.getByText(en.profile.profileSaved).first()).toBeVisible();
     await player.reload();
+    await player.getByTestId('tab-wallet').click();
     await expect(player.getByTestId('payout-card').first()).toContainText('50.00 USDT');
 
     await admin.goto('/admin/payouts');
@@ -146,6 +148,7 @@ test.describe('E2E-07 очередь выплат', () => {
     await expect(paid.getByRole('button')).toHaveCount(0);
 
     await player.reload();
+    await player.getByTestId('tab-wallet').click();
     await expect(player.getByTestId('payout-card').first()).toContainText(
       en.profile.payoutStatus.PAID,
     );

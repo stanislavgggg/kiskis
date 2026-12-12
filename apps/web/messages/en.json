@@ -233,9 +233,19 @@
     },
     "paidAt": "Sent on {date}",
     "walletNeeded": "Add a wallet address so we can send your prize.",
+    "walletNeededAction": "Add wallet",
     "eliminated": "Out in round {round}",
     "eliminatedBan": "Removed from the tournament",
-    "openTournament": "Open"
+    "openTournament": "Open",
+    "editProfile": "Edit profile",
+    "tabOverview": "Overview",
+    "tabWallet": "Wallet",
+    "saveWallet": "Save wallet",
+    "noEntriesBody": "Join one and it will show up here.",
+    "statPlayed": "Tournaments",
+    "statAlive": "Still in",
+    "statWon": "Won",
+    "statOut": "Out"
   },
   "admin": {
     "nav": {

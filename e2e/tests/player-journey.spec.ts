@@ -221,7 +221,9 @@ test.describe('E2E-10 экран турнира и Profile', () => {
     await page.goto('/profile');
     await expect(page.getByTestId('profile-page')).toBeVisible();
     await expect(page.getByTestId('public-name')).toContainText('Player-');
+    await expect(page.getByTestId('stat-played')).toBeVisible();
     await expect(page.getByTestId('entries-section')).toContainText(en.status.alive);
+    await page.getByTestId('edit-profile').click();
     const nick = 'E2E_Nick' + Math.floor(Math.random() * 1000);
     await page.getByTestId('display-name-input').fill(nick);
     await page.getByTestId('profile-save').click();
@@ -237,6 +239,7 @@ test.describe('E2E-10 экран турнира и Profile', () => {
   }) => {
     const page = await playerPage(seeded.ids.users.p7);
     await page.goto('/profile');
+    await page.getByTestId('tab-wallet').click();
     await expect(page.getByTestId('payout-card').first()).toContainText('50.00 USDT');
     await expect(page.getByTestId('payout-card').first()).toContainText(
       en.profile.payoutStatus.PENDING,
