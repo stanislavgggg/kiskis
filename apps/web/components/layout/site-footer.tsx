@@ -13,7 +13,14 @@ export async function SiteFooter() {
     <footer className="border-t bg-background" data-testid="site-footer">
       <div className="mx-auto grid w-full max-w-[1200px] border-x md:grid-cols-[minmax(0,1fr)_280px]">
         <div className="flex flex-col gap-3 p-5 md:p-8">
-          <Wordmark name={t('common.appName')} />
+          <Link
+            href="/"
+            data-testid="footer-logo"
+            aria-label={t('common.appName')}
+            className="w-fit"
+          >
+            <Wordmark name={t('common.appName')} />
+          </Link>
           <p className="max-w-md text-base text-muted-foreground">{t('legal.footerNotice')}</p>
         </div>
         <nav
