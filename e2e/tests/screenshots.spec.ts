@@ -2,7 +2,7 @@ import { test, expect } from '../support/fixtures';
 
 // GGG-88: скриншоты редизайна (Olympiq) для отчёта; публичные экраны, без секретов.
 // Пишем в e2e/test-results/shots/<project>-<name>.png (попадают в артефакт Actions).
-const shot = (project: string, name: string) => `test-results/shots/${project}-${name}.png`;
+const shot = (project: string, name: string) => `e2e/test-results/shots/${project}-${name}.png`;
 
 test.describe('GGG-88 скриншоты (аноним)', () => {
   for (const [name, path] of [
