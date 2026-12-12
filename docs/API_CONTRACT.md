@@ -1,6 +1,6 @@
 # docs/API_CONTRACT.md — базовый контракт API
 
-Статус: **Gate 0: технические правки GGG-4 + решения Owner из GGG-1 (SPEC §7) + решения CTO по SPEC §9 и выбор Auth.js v5 (GGG-8) + закрытие пробелов Admin API (GGG-28) + заголовок `X-Server-Now` (GGG-30) + Match Center: соревнования, квота провайдера, карточка матча, массовые действия, конструктор раунда (GGG-117, SPEC §10) + публичные данные главной v2 (GGG-148, §4.1).** Владелец: Architect / Spec-Keeper — единственный, кто меняет контракт (через PR на спеку).
+Статус: **Gate 0: технические правки GGG-4 + решения Owner из GGG-1 (SPEC §7) + решения CTO по SPEC §9 и выбор Auth.js v5 (GGG-8) + закрытие пробелов Admin API (GGG-28) + заголовок `X-Server-Now` (GGG-30) + Match Center: соревнования, квота провайдера, карточка матча, массовые действия, конструктор раунда (GGG-117, SPEC §10) + публичные данные главной v2 (GGG-148, §4.1) + публичный список `RUNNING`-турниров и уточнения порядка §4.1 (GGG-162).** Владелец: Architect / Spec-Keeper — единственный, кто меняет контракт (через PR на спеку).
 Backend реализует, Frontend интегрируется строго по контракту (не придумывает эндпоинты), QA пишет проверки по нему.
 Открытых пометок «ждёт Owner» нет: вопросы SPEC §9 закрыты решениями CTO (автопилот, GGG-7).
 
@@ -126,22 +126,23 @@ Backend реализует, Frontend интегрируется строго п�
 
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | `/api/tournaments/:id/leaderboard` | Позиции: `userId`, `publicName` (`displayName` или `Player-<первые 6 символов id>`; email не отдаётся и не маскируется), угаданные прогнозы, пройденные раунды, точные `skillScore`, `status` (ALIVE / ELIMINATED / WINNER); `aliveCount` / `totalCount`. Порядок: пройденные раунды ↓, угаданные прогнозы ↓, тайбрейк — точные `skillScore` ↓ (SPEC §2.5). Учитываются только прогнозы на матчи, входящие в раунды турнира. `DRAFT` — 404 |
+| GET | `/api/tournaments/:id/leaderboard` | Позиции: `userId`, `publicName` (`displayName` или `Player-<первые 6 символов id>`; email не отдаётся и не маскируется), угаданные прогнозы, пройденные раунды, точные `skillScore`, `status` (ALIVE / ELIMINATED / WINNER); `aliveCount` / `totalCount`. Порядок: пройденные раунды ↓, угаданные прогнозы ↓, тайбрейк — точные `skillScore` ↓ (SPEC §2.5); при равенстве всех трёх — `Entry.createdAt` ↑ (раньше вступил — выше), затем `Entry.id` ↑ (только порядок строк, GGG-162). `position` у строк, равных по трём метрикам, общая (`1, 1, 3`). Учитываются только прогнозы на матчи, входящие в раунды турнира. `DRAFT` — 404 |
 
 Лидерборд **только по турниру**; глобального лидерборда в MVP нет (SPEC §9 п.10).
 
 ## 4.1 Public: данные главной (GGG-148, эпик GGG-146)
-Публичные эндпоинты для главной v2 (бегущая строка, «Next deadline», «Latest results», факты hero, топ-3). Правила игры не меняются — только чтение уже существующих данных.
+Публичные эндпоинты для главной v2 (бегущая строка, «Next deadline», «Latest results», факты hero, топ-3, «Live tournaments» — GGG-162). Правила игры не меняются — только чтение уже существующих данных.
 
 **Общие правила раздела:**
 - **Без сессии.** Сессия не требуется и не проверяется: гость, игрок, забаненный и админ получают одинаковый ответ (нет 401/403). Ответ не зависит от пользователя — поэтому его можно кешировать.
-- **Без PII.** Не отдаются `email`, `walletAddress`, `lastIp`, `deviceHash`, `name`, `image`, а также `User.id` и `Entry.id` (игрок на главной — только `publicName`). Нет `provider`, `externalId`, `overriddenBy`/`overriddenAt`, снимка `provider*`, `needsAdminDecision`.
+- **Без PII.** Не отдаются `email`, `walletAddress`, `lastIp`, `deviceHash`, `name`, `image`, а также `User.id` и `Entry.id` (игрок на главной — только `publicName`). Оговорка: `publicName` без ника — `Player-<первые 6 символов User.id>` (общее правило выше), т.е. **частичный** id; полный `User.id` не отдаётся, по префиксу ни один эндпоинт объект не находит. Нет `provider`, `externalId`, `overriddenBy`/`overriddenAt`, снимка `provider*`, `needsAdminDecision`.
 - **Турниры `DRAFT` не видны нигде** (ни их раунды, ни матчи, ни призы). «Активный турнир» — `OPEN` или `RUNNING` (как Dashboard).
 - **Время** — только `Clock.now()` (на staging/preview — время симулятора). Каждый ответ — через общий хендлер `api()`, т.е. с заголовком `X-Server-Now`.
 - **Query** валидируется Zod (схемы ниже, `.strict()`): неизвестный параметр или `limit` вне диапазона — 400 `VALIDATION_ERROR`. Других ошибок контракта у раздела нет; пустые данные — 200 с пустым списком / `null` (пустые состояния — у фронта). Непредвиденная ошибка — 500 `INTERNAL_ERROR`.
-- **Кеширование — на сервере, не в HTTP.** Тело ответа кешируется в памяти процесса web (ключ: путь + нормализованный query), TTL — константы `PUBLIC_CACHE_TTL_SECONDS` в `packages/shared` (`matchesUpcoming: 15`, `matchesResults: 60`, `nextDeadline: 15`, `stats: 60`, `leaderboardTop: 30`). HTTP-заголовок — `Cache-Control: no-store`: `X-Server-Now` всегда свежий (CDN/браузер не должны отдавать старое время — от него считается отсчёт до `lockAt`). Route Handlers — `dynamic = 'force-dynamic'` (кеш `fetch`/Data Cache Next.js не используется: он не знает про `Clock`).
+- **Кеширование — на сервере, не в HTTP.** Тело ответа кешируется в памяти процесса web (ключ: путь + нормализованный query), TTL — константы `PUBLIC_CACHE_TTL_SECONDS` в `packages/shared` (`matchesUpcoming: 15`, `matchesResults: 60`, `nextDeadline: 15`, `stats: 60`, `leaderboardTop: 30`, `tournamentsRunning: 15`). HTTP-заголовок — `Cache-Control: no-store`: `X-Server-Now` всегда свежий (CDN/браузер не должны отдавать старое время — от него считается отсчёт до `lockAt`). Route Handlers — `dynamic = 'force-dynamic'` (кеш `fetch`/Data Cache Next.js не используется: он не знает про `Clock`).
   - Срок жизни записи меряется **реальным** временем, но запись также считается устаревшей, если `Clock.now()` ушло от момента её расчёта больше чем на TTL в любую сторону (сдвиг часов симулятора сразу даёт пересчёт).
   - `next-deadline`: запись из кеша, у которой `round.lockAt <= Clock.now()`, не отдаётся — ответ пересчитывается (отсчёт не показывает закрытый раунд).
+  - `tournaments/running`: то же — запись, в которой у любого элемента `nextLockAt <= Clock.now()`, не отдаётся, ответ пересчитывается.
   - При `APP_ENV=staging|preview` эндпоинты симулятора, меняющие данные (`seed`, `clock`, `clock/reset`, `matches/:id/result`, `rounds/:roundId/settle`, `provider/*`), очищают этот кеш. Админ-мутации кеш не чистят: в production данные главной отстают не больше чем на TTL.
 - **Поле матча `league`** — отображаемое название: `Competition.name`, если матч привязан к соревнованию, иначе строка `Match.league`. Логотипы команд — `homeLogoUrl` / `awayLogoUrl` матча (могут быть `null` — фронт рисует заглушку); логотип лиги — `competition.logoUrl`.
 
@@ -158,6 +159,8 @@ Backend реализует, Frontend интегрируется строго п�
   "round": { "id": "...", "index": 2, "lockAt": "ISO" }
 }
 ```
+Все схемы ответов раздела, включая вложенные объекты (`tournament`, `round`, `competition`, обёртки `{ items }` / `{ item }`), — `.strict()`: лишнее поле в теле — ошибка схемы (так QA ловит утечку служебных полей и PII).
+
 `CANCELLED`-матчи в разделе не отдаются. Счёт: у `SCHEDULED` — всегда `null`; у `LIVE` — текущий счёт из `Match.homeScore`/`awayScore`, если синк его записал, иначе `null`; у `FINISHED` — итоговый (может быть `null` у ручного результата без счёта). `winner` — только у `FINISHED`, иначе `null`.
 
 | Метод | Путь | Ответ |
@@ -167,6 +170,7 @@ Backend реализует, Frontend интегрируется строго п�
 | GET | `/api/public/next-deadline` | **Ближайший дедлайн.** Без query. `{ "item": { tournament, round, matches } \| null }` |
 | GET | `/api/public/stats` | **Факты главной.** Без query. `{ players, alivePlayers, activeTournaments, prizePool, prizesPaid, asset, featuredTournamentId }` |
 | GET | `/api/public/leaderboard/top` | **Топ-3 витринного турнира.** Без query. `{ "tournament": {...} \| null, "items": [...] }` |
+| GET | `/api/public/tournaments/running` | **Live tournaments** (GGG-162). Query `publicRunningTournamentsQuerySchema`: `limit?` 1–12 (по умолчанию 6). `{ "items": publicRunningTournament[] }` |
 
 Пагинации (`cursor`) у раздела нет — только `limit`.
 
@@ -208,14 +212,33 @@ Backend реализует, Frontend интегрируется строго п�
 { "tournament": { "id", "slug", "name", "status", "aliveCount", "totalCount" } | null,
   "items": [{ "position": 1, "publicName": "SeedAlpha", "roundsPassed": 1, "correctPicks": 2, "exactSkillScores": 0, "status": "ALIVE" | "ELIMINATED" | "WINNER" }] }
 ```
+Порядок и `position` — как в §4, включая тайбрейк при равных метриках (`Entry.createdAt` ↑, `Entry.id` ↑; равные по трём метрикам делят `position`). Топ-3 — первые 3 **строки** этого порядка (не «позиции ≤ 3»): при общей `position` у 4-го игрока он не попадает.
 `items` — 0–3 элемента; витринного турнира нет — `{ "tournament": null, "items": [] }`. Аватаров нет (в схеме их нет; `User.image` публично не отдаётся).
 
-**Ожидаемые значения сразу после `seed` (§7, `now = 2027-03-10T12:00:00Z`)** — для BE-45:
-- `upcoming`: `r2m1`, `r2m2` (`now+3h`, порядок по `id`), `basket1` (`now+5h`), матч `tOpenR1` (`now+1d+6h`) — 4 элемента, все `SCHEDULED`, счёт `null`. `liveToday`, `pendingToday`, `fake1` (без раунда) и `cancelledToday` не попадают. `league = "Seed League"`, `competition = null`.
-- `results`: `r1m1` и `r1m2` (`now−18h`; `playersCount = 2`, `eliminatedCount = 0`), затем матч `tFinR1` (`now−5d`, `HOME 1-0`; `playersCount = 2`, `eliminatedCount = 0` — `p7`/`p8` ошиблись, но они `WINNER`).
+**`GET /api/public/tournaments/running`** (GGG-162) — блок «Live tournaments»: турниры **только** `status = RUNNING` (`DRAFT`, `OPEN`, `FINISHED` не попадают; `OPEN` — в «Next deadline» и в списке игрока `GET /api/tournaments`). Существующий `GET /api/tournaments` (§2, требует сессию) не меняется. Ответ:
+```json
+{ "items": [{
+  "id": "...", "slug": "...", "name": "...", "sport": "FOOTBALL" | "BASKETBALL",
+  "status": "RUNNING", "startAt": "ISO",
+  "prizePool": "50.00", "asset": "USDT",
+  "aliveCount": 2, "totalCount": 2,
+  "nextLockAt": "ISO" | null
+}] }
+```
+- `startAt` — `Tournament.startAt` (имя поля как в §2 и в схеме БД; «startsAt» из макета GGG-147 — это оно). `endAt` не отдаётся.
+- `aliveCount` / `totalCount` — как в `GET /api/tournaments` (участия `ALIVE` / все участия турнира).
+- `nextLockAt` — минимальный `Round.lockAt` среди раундов турнира со `status = PENDING` и `lockAt > Clock.now()`; нет такого (раунд закрыт и ждёт расчёта, `needsAdminDecision`, следующий раунд ещё не создан) — `null`. Фронт показывает отсчёт до `nextLockAt` по `X-Server-Now`; при `null` — без отсчёта.
+- Порядок: `nextLockAt` ↑ (с `null` — в конце), затем `startAt` ↓, затем `id` ↑; обрезка до `limit`. Пагинации нет.
+- Пустое состояние: нет `RUNNING`-турниров — 200 `{ "items": [] }` (блок у фронта — пустое состояние, не ошибка).
+- Без сессии, без PII, кеш и ошибки — общие правила раздела (TTL `tournamentsRunning`). Нет раундов, матчей, участников, `prizePerWinner`, `winners`.
+
+**Ожидаемые значения сразу после `seed` (§7, `now = 2027-03-10T12:00:00Z`)** — для BE-45 и BE-48:
+- `upcoming`: `r2m1`, `r2m2` (`now+3h`, при равном `startsAt` — `id` ↑), `basket1` (`now+5h`), матч `tOpenR1` (`now+1d+6h`) — 4 элемента, все `SCHEDULED`, счёт `null`. `liveToday`, `pendingToday`, `fake1` (без раунда) и `cancelledToday` не попадают. `league = "Seed League"`, `competition = null`.
+- `results`: `r1m2`, затем `r1m1` (оба `now−18h` — при равном `startsAt` порядок `id` ↓; id seed детерминированы: `seed-matches-r1m2` > `seed-matches-r1m1`; у обоих `playersCount = 2`, `eliminatedCount = 0`), затем матч `tFinR1` (`now−5d`, `HOME 1-0`; `playersCount = 2`, `eliminatedCount = 0` — `p7`/`p8` ошиблись, но они `WINNER`).
 - `next-deadline`: турнир `tRunning` (`aliveCount = 2`, `prizePool = "50.00"`), раунд `tRunR2` (`index = 2`, `lockAt = now+2h`), `matches` = `r2m1`, `r2m2`.
 - `stats`: `players = 8`, `alivePlayers = 2`, `activeTournaments = 3`, `prizePool = "250.00"` (`tOpen` 100.00 + `tOpenBasket` 100.00 + `tRunning` 50.00), `prizesPaid = "0.00"`, `featuredTournamentId` = `tRunning`.
-- `leaderboard/top`: турнир `tRunning`, 2 элемента (`SeedAlpha` и `Player-…` у `p2`), оба `ALIVE`, `roundsPassed = 1`, `correctPicks = 2`.
+- `leaderboard/top`: турнир `tRunning`, 2 элемента: `SeedAlpha`, затем `Player-…` у `p2` — оба `position = 1` (равны по трём метрикам), `ALIVE`, `roundsPassed = 1`, `correctPicks = 2`, `exactSkillScores = 0`; порядок строк — тайбрейк §4 (`Entry.createdAt` у обоих `now−1d` → `Entry.id` ↑: `seed-entries-p1-tRunning` < `seed-entries-p2-tRunning`).
+- `tournaments/running`: 1 элемент — `tRunning` (`status = RUNNING`, `startAt = now−2d`, `prizePool = "50.00"`, `asset = "USDT"`, `aliveCount = 2`, `totalCount = 2`, `nextLockAt = now+2h` — `lockAt` `tRunR2`). `tDraft`, `tOpen`, `tOpenBasket`, `tFinished` не попадают.
 
 ## 5. Tracking Links (публичная часть)
 
