@@ -8,7 +8,8 @@ import {
 } from '@kiskis/shared';
 import { iso, money, type Tx } from '../common';
 
-export type AdminEntityType = 'Match' | 'Round' | 'Tournament' | 'User' | 'Payout' | 'TrackingLink';
+export type AdminEntityType =
+  'Match' | 'Round' | 'Tournament' | 'User' | 'Payout' | 'TrackingLink' | 'Competition';
 
 /**
  * Ровно одна запись `AdminAuditLog` (API_CONTRACT §6). Вызывать внутри транзакции действия.

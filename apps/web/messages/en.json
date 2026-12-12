@@ -89,6 +89,11 @@
       "PROVIDER_ERROR": "The sports data provider didn't respond. Try again, or add the match manually.",
       "MATCH_IN_OTHER_ROUND": "That match is already in another round. Remove it from there first.",
       "ROUND_INDEX_TAKEN": "A round with this number already exists in the tournament. Choose another number.",
+      "MATCH_NOT_RESCHEDULABLE": "Only scheduled matches can be rescheduled.",
+      "ROUND_MATCH_LIMIT": "A round can have at most 5 matches.",
+      "MATCH_NOT_FROM_PROVIDER": "This match didn't come from the sports data provider, so it can't be re-synced.",
+      "COMPETITION_SEASON_UNKNOWN": "The provider didn't report a current season. Set the season manually and try again.",
+      "PROVIDER_QUOTA_EXHAUSTED": "The sports data provider's daily request limit is used up. Try again tomorrow.",
       "INTERNAL_ERROR": "Something went wrong on our side. Please try again in a moment."
     }
   },
@@ -552,6 +557,11 @@
     "SPORT_MISMATCH": "This match is a different sport than the tournament.",
     "MATCH_IN_OTHER_ROUND": "This match is already part of another round.",
     "ROUND_INDEX_TAKEN": "A round with this number already exists in the tournament.",
+    "MATCH_NOT_RESCHEDULABLE": "Only scheduled matches can be rescheduled.",
+    "ROUND_MATCH_LIMIT": "A round can have at most 5 matches.",
+    "MATCH_NOT_FROM_PROVIDER": "This match didn't come from the sports data provider.",
+    "COMPETITION_SEASON_UNKNOWN": "The provider didn't report a current season.",
+    "PROVIDER_QUOTA_EXHAUSTED": "The sports data service's daily request limit is used up. Please try again later.",
     "PROVIDER_ERROR": "The sports data service isn't responding right now. Please try again in a moment.",
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again."
   },

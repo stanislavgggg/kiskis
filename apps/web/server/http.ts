@@ -1,6 +1,6 @@
 import { ZodError, type ZodType, type ZodTypeDef } from 'zod';
 import { Prisma } from '@kiskis/db';
-import { EngineError, ProviderError } from '@kiskis/engine';
+import { EngineError, ProviderError, QuotaExhaustedError } from '@kiskis/engine';
 import { ApiError, SERVER_NOW_HEADER, errorResponse } from '@kiskis/shared';
 import { getDeps, type Deps } from './deps';
 
@@ -46,6 +46,9 @@ function withServerNow(res: Response, deps: Deps | null): Response {
 export function toErrorResponse(e: unknown): Response {
   if (e instanceof ApiError) return errorResponse(e.code, e.message);
   if (e instanceof EngineError) return errorResponse(e.code, e.message);
+  if (e instanceof QuotaExhaustedError) {
+    return errorResponse('PROVIDER_QUOTA_EXHAUSTED', 'Provider daily quota is exhausted');
+  }
   if (e instanceof ProviderError) {
     return errorResponse('PROVIDER_ERROR', 'Sports provider request failed');
   }
