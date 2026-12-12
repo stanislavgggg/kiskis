@@ -30,7 +30,14 @@ const ITEMS = [
  * «Sign in» / аватар во всю высоту справа), футер на линиях. <md — нижний таб-бар вместо меню в шапке.
  * Содержимое экранов — колонка 768px с отступами; экраны на всю ширину рамки (главная) рисуют свою сетку.
  */
-export async function PlayerShell({ children }: { children: ReactNode }) {
+export async function PlayerShell({
+  children,
+  wide = false,
+}: {
+  children: ReactNode;
+  /** На всю ширину рамки 1200px (главная сама рисует сетку), без колонки 768px. */
+  wide?: boolean;
+}) {
   const t = await getTranslations();
   const user = await headerUser();
   return (
@@ -80,9 +87,13 @@ export async function PlayerShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto w-full max-w-[1200px] flex-1 border-x">
-        <div className="mx-auto w-full max-w-screen-md px-4 pb-10 pt-6 md:px-6 md:pt-10">
-          {children}
-        </div>
+        {wide ? (
+          children
+        ) : (
+          <div className="mx-auto w-full max-w-screen-md px-4 pb-10 pt-6 md:px-6 md:pt-10">
+            {children}
+          </div>
+        )}
       </main>
       <div className="pb-16 md:pb-0">
         <SiteFooter />

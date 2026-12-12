@@ -235,13 +235,7 @@
     "walletNeeded": "Add a wallet address so we can send your prize.",
     "eliminated": "Out in round {round}",
     "eliminatedBan": "Removed from the tournament",
-    "openTournament": "Open",
-    "editProfile": "Edit profile",
-    "tabOverview": "Overview",
-    "tabWallet": "Wallet",
-    "tabPicks": "Pick history",
-    "statPlayed": "{count, plural, one {tournament played} other {tournaments played}}",
-    "statBreakdown": "{alive} still in · {out} out"
+    "openTournament": "Open"
   },
   "admin": {
     "nav": {
@@ -597,30 +591,27 @@
     "basketball": "Basketball"
   },
   "landing": {
-    "pill": "Season 1 · Free to play · Real prizes",
     "titleA": "Pick.",
     "titleB": "Survive.",
-    "titleC": "Win.",
-    "subtitle": "One wrong pick and you're out. Guess right and move on.",
-    "subtitleEm": "How many rounds can you survive?",
+    "titleC": "Win",
+    "subtitle": "One wrong pick and you're out. Guess right and move on. How many rounds can you survive?",
     "ctaHow": "How it works",
     "ctaTournaments": "Go to tournaments",
+    "liveTitle": "Live tournaments",
+    "playersLabel": "Players",
     "prizePool": "Prize pool",
-    "nextMatch": "Next match in",
     "players": "{count} players",
+    "join": "Join",
+    "view": "View",
     "noTournaments": "No tournaments are running right now.",
+    "guestNote": "Sign in to see which tournaments are live.",
     "seeAll": "See all tournaments",
-    "howTitle": "It all starts with one pick",
+    "howTitle": "How it works",
     "step1Title": "Choose",
     "step1Body": "Pick the team you think wins the match.",
     "step2Title": "Confirm",
     "step2Body": "Lock it in before the deadline. No take-backs.",
     "step3Title": "Watch the result",
-    "step3Body": "Right pick — you advance. Wrong pick — you're out.",
-    "previewTitle": "Confirmed pick",
-    "previewRound": "Round {n}",
-    "previewStarts": "Match starts in",
-    "previewPick": "Your pick to win",
-    "previewLocked": "Locked in"
+    "step3Body": "Right pick — you advance. Wrong pick — you're out."
   }
 }
