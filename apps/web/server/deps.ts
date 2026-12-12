@@ -7,8 +7,11 @@ import {
   TICK_QUEUE,
   createClock,
   loadConfig,
+  publishLiveMessage,
   type Clock,
+  type LiveUpdateMessage,
 } from '@kiskis/shared';
+import { getRedisLiveBus, type LiveBus } from './live/bus';
 
 /** Зависимости серверного кода. Тесты подменяют их через `setTestDeps`. */
 export interface Deps {
@@ -19,6 +22,10 @@ export interface Deps {
   getSessionUserId(req: Request): Promise<string | null>;
   /** Источник спортивных данных (fake на staging/preview, API-Sports иначе); `null` — не настроен. */
   getProvider(): SportsProvider | null;
+  /** Публикация live-сигнала в Redis pub/sub (после коммита). Нет — сигналы не публикуются (тесты без шины). */
+  publishLive?(msg: LiveUpdateMessage): Promise<void>;
+  /** Шина live-сигналов для потоков SSE (Redis в проде, in-memory в тестах). */
+  liveBus?: LiveBus;
   /** Управление временем и воркером для staging-симулятора; только при APP_ENV=staging|preview. */
   simulator?: SimulatorControl;
 }
@@ -112,6 +119,13 @@ export async function getDeps(): Promise<Deps> {
     clock,
     getProvider,
     simulator: getSimulator(clock),
+    publishLive: async (msg) => {
+      await publishLiveMessage(getRedis(), msg);
+    },
+    // Ленивая подписка: Redis-подписчик поднимается только при первом открытии потока SSE.
+    get liveBus() {
+      return getRedisLiveBus();
+    },
     getSessionUserId: async () => {
       const { auth } = await import('./auth/auth');
       const session = await auth();

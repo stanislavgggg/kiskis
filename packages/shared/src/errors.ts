@@ -74,7 +74,12 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
 };
 
 export const errorResponseSchema = z.object({
-  error: z.object({ code: errorCodeSchema, message: z.string() }),
+  error: z.object({
+    code: errorCodeSchema,
+    message: z.string(),
+    /** Структурированные подробности (напр. `blockers` у TOURNAMENT_NOT_READY, API_CONTRACT «Коды ошибок»). */
+    details: z.record(z.unknown()).optional(),
+  }),
 });
 export type ErrorResponse = z.infer<typeof errorResponseSchema>;
 
@@ -84,6 +89,7 @@ export class ApiError extends Error {
   constructor(
     readonly code: ErrorCode,
     message?: string,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message ?? code);
     this.name = 'ApiError';
@@ -91,11 +97,21 @@ export class ApiError extends Error {
   }
 }
 
-export function errorBody(code: ErrorCode, message: string): ErrorResponse {
-  return { error: { code, message } };
+export function errorBody(
+  code: ErrorCode,
+  message: string,
+  details?: Record<string, unknown>,
+): ErrorResponse {
+  return { error: { code, message, ...(details ? { details } : {}) } };
 }
 
 /** Готовый `Response` в формате ошибки контракта. */
-export function errorResponse(code: ErrorCode, message?: string): Response {
-  return Response.json(errorBody(code, message ?? code), { status: ERROR_HTTP_STATUS[code] });
+export function errorResponse(
+  code: ErrorCode,
+  message?: string,
+  details?: Record<string, unknown>,
+): Response {
+  return Response.json(errorBody(code, message ?? code, details), {
+    status: ERROR_HTTP_STATUS[code],
+  });
 }

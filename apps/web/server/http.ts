@@ -3,6 +3,7 @@ import { Prisma } from '@kiskis/db';
 import { EngineError, ProviderError } from '@kiskis/engine';
 import { ApiError, SERVER_NOW_HEADER, errorResponse } from '@kiskis/shared';
 import { getDeps, type Deps } from './deps';
+import { collectLive, flushLive } from './live/collect';
 
 export interface ApiContext {
   req: Request;
@@ -20,7 +21,10 @@ export function api(fn: (c: ApiContext) => Promise<Response>) {
     try {
       const params = (await routeCtx.params) ?? {};
       deps = await getDeps();
-      res = await fn({ req, params, deps });
+      const { value, items } = await collectLive(() => fn({ req, params, deps: deps! }));
+      res = value;
+      // Live-сигналы — только после успешного ответа, т.е. после коммита транзакций обработчика.
+      if (res.status < 400) await flushLive(deps, items);
     } catch (e) {
       res = toErrorResponse(e);
     }
@@ -44,7 +48,7 @@ function withServerNow(res: Response, deps: Deps | null): Response {
 }
 
 export function toErrorResponse(e: unknown): Response {
-  if (e instanceof ApiError) return errorResponse(e.code, e.message);
+  if (e instanceof ApiError) return errorResponse(e.code, e.message, e.details);
   if (e instanceof EngineError) return errorResponse(e.code, e.message);
   if (e instanceof ProviderError) {
     return errorResponse('PROVIDER_ERROR', 'Sports provider request failed');
