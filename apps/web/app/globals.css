@@ -2,71 +2,64 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Тёмная тема — по умолчанию; .light — опциональная светлая. Значения: docs/design/tokens.json (GGG-84: фон #07080A, один акцент lime #C8F53B) */
+/*
+ * LastPick v2 (GGG-92, референс Olympiq). Тёмная тема — единственная (:root).
+ * Значения: docs/design/tokens.json. Радиус 0, акцент один — лайм #C7F849, линии сетки #3B3B3B 1px.
+ * Нет gold, glow, градиентов и теней.
+ */
 @layer base {
   :root {
-    --background: 220 18% 3%;
-    --foreground: 216 24% 96%;
-    --card: 223 17% 8%;
-    --card-foreground: 216 24% 96%;
-    --popover: 222 19% 11%;
-    --popover-foreground: 216 24% 96%;
-    --primary: 75 90% 60%;
-    --primary-foreground: 216 22% 5%;
-    --secondary: 222 19% 11%;
-    --secondary-foreground: 216 24% 96%;
-    --muted: 222 19% 11%;
-    --muted-foreground: 214 12% 65%;
-    --dim: 215 11% 45%;
-    --accent: 220 18% 13%;
-    --accent-foreground: 216 24% 96%;
-    --gold: 39 72% 65%;
-    --destructive: 354 100% 65%;
-    --destructive-foreground: 216 22% 5%;
-    --success: 158 64% 52%;
-    --warning: 43 96% 56%;
-    --info: 213 94% 68%;
-    --line: rgb(255 255 255 / 0.07);
-    --line-strong: rgb(255 255 255 / 0.12);
-    --input: 215 11% 45%;
-    --ring: 75 90% 60%;
-    --radius: 0.75rem;
-  }
-  .light {
-    --background: 0 0% 100%;
-    --foreground: 216 22% 5%;
-    --card: 216 24% 98%;
-    --card-foreground: 216 22% 5%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 216 22% 5%;
-    --secondary: 216 20% 94%;
-    --secondary-foreground: 216 22% 5%;
-    --muted: 216 20% 94%;
-    --muted-foreground: 215 11% 38%;
-    --dim: 215 10% 46%;
-    --accent: 216 20% 90%;
-    --accent-foreground: 216 22% 5%;
-    --gold: 36 80% 30%;
-    --destructive: 354 80% 42%;
-    --destructive-foreground: 0 0% 100%;
-    --success: 160 84% 26%;
-    --warning: 32 95% 34%;
-    --info: 217 91% 42%;
-    --line: rgb(0 0 0 / 0.09);
-    --line-strong: rgb(0 0 0 / 0.16);
-    --input: 215 10% 50%;
-    --ring: 76 60% 30%;
+    --background: 0 0% 5.5%; /* #0E0E0E */
+    --foreground: 0 0% 100%;
+    --card: 0 0% 10.6%; /* #1B1B1B */
+    --card-foreground: 0 0% 100%;
+    --popover: 0 0% 10.6%;
+    --popover-foreground: 0 0% 100%;
+    --primary: 76.8 92.6% 62.9%; /* #C7F849 */
+    --primary-hover: 77 100% 40.8%; /* #95D000 */
+    --primary-foreground: 0 0% 5.5%;
+    --secondary: 0 0% 5.5%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 0 0% 10.6%;
+    --muted-foreground: 0 0% 56.1%; /* #8F8F8F */
+    --accent: 74.1 29.8% 11.2%; /* #212514 — тёмно-оливковый hover/выбранное */
+    --accent-foreground: 0 0% 100%;
+    --olive: 74.1 29.8% 11.2%;
+    --destructive: 2 100% 70%; /* #FF6B66 */
+    --destructive-foreground: 0 0% 5.5%;
+    --success: 144.1 55.5% 58.6%; /* #5BD08A */
+    --warning: 38.6 77.3% 60.2%; /* #E8B04B */
+    --info: 213.2 60.3% 72.4%; /* #8EB4E3 */
+    --line: 0 0% 23.1%; /* #3B3B3B — линии сетки */
+    --input: 0 0% 45.1%; /* #737373 — граница полей, ≥3:1 (WCAG 1.4.11) */
+    --ring: 76.8 92.6% 62.9%;
+    --radius: 0px;
   }
   * {
     @apply border-line;
   }
+  html {
+    font-optical-sizing: auto;
+  }
   body {
     @apply bg-background font-sans text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss03';
   }
   @media (prefers-reduced-motion: reduce) {
-    .animate-pulse-lock,
-    .animate-pulse {
+    .animate-pulse,
+    .animate-shimmer {
       animation: none;
     }
+  }
+}
+
+@layer components {
+  /* Метка реальных данных (дата, вид спорта, статус): uppercase 14/600, tracking 2.8px. Не для декоративных «бровей». */
+  .label-data {
+    @apply text-sm font-semibold uppercase tracking-label;
+  }
+  /* Крупные числа (счёт, таймер, номера шагов, призы). */
+  .num-display {
+    @apply font-bold leading-none tabular-nums;
   }
 }

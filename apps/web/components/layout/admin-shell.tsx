@@ -37,8 +37,8 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
           key={item.key}
           href={item.href}
           exact={'exact' in item ? item.exact : false}
-          className="flex min-h-touch items-center gap-3 rounded-lg px-3 text-sm font-semibold text-muted-foreground hover:bg-accent"
-          activeClassName="bg-accent text-primary"
+          className="flex min-h-touch items-center gap-3 px-3 text-base font-semibold text-muted-foreground hover:bg-olive hover:text-foreground"
+          activeClassName="bg-olive text-primary"
         >
           <span onClick={onNavigate} className="contents">
             <item.Icon aria-hidden className="h-4 w-4" />

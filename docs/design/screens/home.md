@@ -1,47 +1,45 @@
-# Главная `/` (GGG-82.2) — спека
+# Главная `/` (GGG-92) — спека под Olympiq
 
-Статус: реализуется Frontend Coder в GGG-85 по этому файлу. Источник стиля — утверждённый прототип (`?view=home|homeauth`) с корректировками аудита (`docs/DESIGN.md` §12). Бизнес-логику/API не менять; данные — только существующие эндпоинты.
-Токены/компоненты: `Button` (default = lime, `secondary`), `Pill`, `Badge`/`LiveBadge`, `Card`, `Countdown`. Числа/призы/таймеры — `tabular-nums`. Gold (`text-gold`) — **только** Prize pool.
+Статус: реализуется Frontend Coder (GGG-85) по этому файлу. Референс — Olympiq (`/`): палитра, ритм сетки, строки, кнопки; тексты/изображения не копируем. Бизнес-логику/API не менять. Токены и примитивы: `docs/DESIGN.md` §2–§6, `components/ui/grid.tsx`, `Button`, `Badge`, `Countdown`. Все строки — ключи `landing.*` в `messages/en.json`.
 
-## Композиция (mobile 360–430 → desktop)
+## Композиция (рамка 1200 px, всё на линиях `#3B3B3B`)
 ```
-┌ Header: Wordmark · Tournaments Leaderboard Rules · [Sign in] ┐  (sticky, `PlayerShell`)
-│ HERO (фон /hero-bg.webp, bg-cover, затемнение к низу)        │
-│   (Season 1 · Free to play · Real prizes)   ← Pill, без точки│
-│   Pick. Survive. Win.                       ← H1 5xl/800, «Win.» text-primary
-│   One wrong pick and you're out. Guess right and move on.    │
-│   **How many rounds can you survive?**      ← muted + foreground/600
-│   [How it works]  [Go to tournaments →]     ← secondary + default(lime) — единственный lime-CTA в hero
-│ ТУРНИРЫ (до 2 реальных, из существующего API)                │
-│   Weekend Cup                       [LIVE]                   │
-│   Football · 512 players                                     │
-│   Prize pool        Next match in                            │
-│   1 000 USDT (gold) 02:14:09                                 │
-│ HOW IT WORKS  id="how-it-works"                              │
-│   It all starts with one pick                                │
-│   1 Choose  2 Confirm  3 Watch the result  (+превью пика)    │
-└ Footer (`SiteFooter`) ───────────────────────────────────────┘
+┌ Шапка 64px: [Wordmark] | Tournaments | Leaderboard | Rules ........ [ Sign in ] (лайм, во всю высоту) ┐
+├────────────────────────────────────────────────────────────┤
+│ HERO — LineGrid 2 колонки (md+), 1 колонка на mobile        │
+│  ячейка A: H1 «Pick. Survive. Win.» (90/90, лаймовая точка) │  ячейка B: 3 крупных числа-факта
+│            body 20/30 muted                                 │   (напр. «512 players», «1 000 USDT»,
+│            [ Go to tournaments ] (lime)  [ How it works ]   │    «5 matches») — реальные данные, tabular-nums
+│            (secondary: рамка лайм)                          │
+├────────────────────────────────────────────────────────────┤
+│ LIVE TOURNAMENTS — заголовок H2 52/52, затем строки         │
+│  GridRow: [ дата/спорт (label-data) ][ название ][ игроки ][ призовой пул USDT ][ countdown ][ Join ]
+│   как «Future matches» Olympiq; hover строки — olive #212514│
+├────────────────────────────────────────────────────────────┤
+│ HOW IT WORKS — H2 + LineGrid 3 колонки                      │
+│   ячейка: крупная лаймовая цифра 120px «1» / «2» / «3»      │
+│   заголовок + 1 строка текста (как «Mindset»)               │
+└ Футер на линиях ───────────────────────────────────────────┘
 ```
-- Карточки турниров: **без вложенных карточек**; Prize/Next match — две колонки текста, разделитель `border-t`, не мини-карточки. На mobile карточки в одну колонку, desktop — 2 колонки (только если их 2).
-- «How it works»: 3 шага — нумерованный список (цифра крупно `tabular-nums`, заголовок + 1 строка). Превью «Confirmed pick» справа (≥md) — **одна** карточка, не стопка; на mobile под шагами или скрыта. Нет моно-«бровей», заголовки секций — обычный Inter (`text-sm font-semibold text-muted-foreground` допустим как подпись, **не uppercase/tracking**).
-- Фон hero: `apps/web/public/hero-bg.webp` (6 КБ, CSS `background-image` + `bg-cover bg-top`), без `<img>` с чужими изображениями; LCP — текст.
-- Тост челленджа — **не реализуется** (Phase 2, GGG-58).
-- Залогиненный игрок: шапка с аватаром (уже в `PlayerShell`); hero CTA остаётся. Счётчики/LP/LVL/колокольчик — **Phase 2, не реализуется**.
+- **Hero без фото.** Фон `#0E0E0E`; крупная типографика и линии — достаточно. Если Owner даст собственный монохромный ассет (≤200 КБ, webp/avif) — кладётся в ячейку B вместо чисел. Файл `hero-bg.webp` прежнего стиля **удалён**.
+- Единственный лайм-CTA в hero — «Go to tournaments»; вторая кнопка — secondary.
+- Строка турнира (md+): 6 ячеек в ряд; mobile: столбец внутри одной ячейки — название, под ним label-data (спорт · дата), затем «Players» / «Prize pool» двумя колонками, countdown и кнопка на всю ширину. Призовой пул — белый или лайм, `tabular-nums`, USDT.
+- LIVE-бейдж — только для реально `RUNNING` турнира, статичный. Строк на главной — до 4, ниже ссылка «See all tournaments».
+- Шаги: `step1` Choose / `step2` Confirm / `step3` Watch the result (тексты из прежних ключей `landing.step*`).
 
-## Тексты (ключи `landing.*` в `messages/en.json`)
-`pill` «Season 1 · Free to play · Real prizes» · `titleA` «Pick.» `titleB` «Survive.» `titleC` «Win.» · `subtitle` «One wrong pick and you're out. Guess right and move on.» · `subtitleEm` «How many rounds can you survive?» · `ctaHow` «How it works» · `ctaTournaments` «Go to tournaments» · `prizePool` «Prize pool» · `nextMatch` «Next match in» · `players` «{count} players» · `howTitle` «It all starts with one pick» · шаги: `step1Title` «Choose» / `step1Body` «Pick the team you think wins the match.» · `step2Title` «Confirm» / «Lock it in before the deadline. No take-backs.» · `step3Title` «Watch the result» / «Right pick — you advance. Wrong pick — you're out.» · превью: `previewTitle` «Confirmed pick», `previewRound` «Round {n}», `previewStarts` «Match starts in», `previewPick` «Your pick to win», `previewLocked` «Locked in».
-Дубль «Free to play»: на главной он **один раз** — в Pill; футер содержит юр. строку (остаётся). Не добавлять «New», «Results update right after the final whistle.».
-LIVE-бейдж — только если турнир реально `RUNNING`; статичный.
+## Удалено (было в прежней спеке/прототипе, в Olympiq нет)
+Пилюля «Season 1 · Free to play · Real prizes» · `hero-bg.webp` и градиентное затемнение · gold на призовом пуле · glow · превью-карточка «Confirmed pick» и стопка превью · карточки турниров со скруглением · тост челленджа · счётчики LP/LVL/колокольчик.
 
 ## Состояния
 | Состояние | Поведение |
 |---|---|
-| loading | skeleton двух карточек турниров (по форме), hero рендерится сразу |
-| empty (нет активных турниров) | вместо карточек одна строка «No tournaments are running right now.» + ссылка «See all tournaments»; hero/CTA остаются |
-| error API | inline `ErrorState` под CTA с «Try again»; hero не ломается |
-| deadline passed (на карточке) | `Countdown` показывает «Picks closed» (`data-state="locked"`), кнопки не disabled — ведут в турнир |
-| offline | глобальный `OfflineBanner`; таймеры идут по серверному смещению |
-| mobile | CTA в столбик на ≤479 (`flex-col`, full width), первая кнопка — lime; H1 `text-4xl`; без горизонтального скролла |
+| loading | skeleton 3 строк турниров по форме (линии остаются), hero рендерится сразу |
+| empty | вместо строк одна ячейка: «No tournaments are running right now.» + ссылка «See all tournaments» |
+| error API | ячейка с `ErrorState` и «Try again»; hero цел |
+| deadline passed | `Countdown` = «Picks closed» (`data-state="locked"`, muted); кнопка ведёт в турнир, не disabled |
+| eliminated (для вошедшего) | в строке статус «Out» (danger-текст + иконка) вместо «Join»; кнопка «See leaderboard» |
+| offline | `OfflineBanner`; таймеры по серверному смещению |
+| mobile | H1 clamp 44 px, CTA в столбик на ≤479, без горизонтального скролла |
 
 ## Что сохранить (data-testid)
-`tournament-card`, `tournament-name`, `tournament-prize`, `tournament-status`, `tournament-alive` (на карточках турниров, если переиспользуется список), `header-signin`, `header-avatar`, `site-footer`, `live-badge`. Редирект `/` → `/tournaments` из MVP заменяется главной: E2E, ожидающие редирект, обновляет QA (отметить в PR GGG-85).
+`tournament-card`, `tournament-name`, `tournament-prize`, `tournament-status`, `tournament-alive`, `header-signin`, `header-avatar`, `site-footer`, `live-badge`.

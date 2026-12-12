@@ -23,7 +23,7 @@ export function formatRemaining(totalSeconds: number): string {
   return `${p(h)}:${p(m)}:${p(sec)}`;
 }
 
-/** Чистое отображение: >1h muted, <1h warning, <5m danger + pulse, иначе locked. */
+/** Чистое отображение: >1h muted, <1h warning, <5m danger, иначе locked. */
 export function Countdown({ lockAt, now, lockedLabel, className }: CountdownProps) {
   const remaining = (ms(lockAt) - ms(now)) / 1000;
   const locked = remaining <= 0;
