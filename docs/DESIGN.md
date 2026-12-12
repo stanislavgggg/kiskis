@@ -165,7 +165,7 @@ WCAG 2.1 AA; ToggleGroup — `role=radiogroup` со стрелками; тайм
 | Пункт | Что изменено | Почему |
 |---|---|---|
 | Красная точка «NEXT» | не переносим | Фейковая телеметрия, красный = danger |
-| Фото hero | без фото (hero в ячейках сетки, `hero-bg.webp` удалён) | Нет собственного монохромного ассета; LCP — текст |
+| Фото hero | 4–6 монохромных фото CC0 (`docs/design/ASSETS.md`), только в «Next deadline», results и hero (GGG-147); LCP — текст или hero-фото `priority` | Решение Owner: главная v2 с графикой |
 | Объём (CTO) | Level/EXP/LP, Achievements, Challenges, колокольчик не реализуются | MVP, AGENTS.md §9 |
 | Выплаты | 100% ручные; UI показывает только статус PENDING/PAID | Решение Owner |
 
