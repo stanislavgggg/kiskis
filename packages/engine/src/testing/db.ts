@@ -30,9 +30,14 @@ export const H = 3_600_000;
 export const at = (offsetMs: number, base: Date = T0) => new Date(base.getTime() + offsetMs);
 
 export async function resetDb(): Promise<void> {
-  await db.$executeRawUnsafe(
-    'TRUNCATE "AdminAuditLog","Prediction","Payout","Entry","Match","Round","Tournament","TrackingClick","TrackingLink","Account","Session","VerificationToken","User" RESTART IDENTITY CASCADE',
-  );
+  // GGG-165: журнал очков защищён триггером append-only (LP001); TRUNCATE ... CASCADE от User задевает его,
+  // поэтому сброс тестовой БД — в транзакции с SET LOCAL kiskis.ledger_maintenance = 'on' (как seed симулятора).
+  await db.$transaction([
+    db.$executeRawUnsafe("SET LOCAL kiskis.ledger_maintenance = 'on'"),
+    db.$executeRawUnsafe(
+      'TRUNCATE "AdminAuditLog","Prediction","Payout","Entry","Match","Round","Tournament","TrackingClick","TrackingLink","Account","Session","VerificationToken","User" RESTART IDENTITY CASCADE',
+    ),
+  ]);
 }
 
 let seq = 0;
