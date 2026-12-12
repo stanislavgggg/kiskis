@@ -38,7 +38,7 @@ function TournamentRow({ item, now }: { item: Item; now: number }) {
       data-tournament-id={item.id}
       className="transition-colors hover:bg-olive"
     >
-      <GridCell className="flex flex-col gap-3 md:w-[18%] md:shrink-0 md:justify-center md:p-6">
+      <GridCell className="order-2 flex flex-col gap-3 md:order-none md:w-[18%] md:shrink-0 md:justify-center md:p-6">
         <DataLabel data-testid="tournament-sport">{tt(`sport.${item.sport}`)}</DataLabel>
         {running ? (
           <span data-testid="tournament-status" className="self-start">
@@ -46,7 +46,7 @@ function TournamentRow({ item, now }: { item: Item; now: number }) {
           </span>
         ) : null}
       </GridCell>
-      <GridCell className="flex flex-1 items-center md:p-6">
+      <GridCell className="order-1 flex flex-1 items-center pb-2 md:order-none md:p-6 md:pb-6">
         <h3 data-testid="tournament-name" className="text-2xl font-bold">
           {item.name}
         </h3>
