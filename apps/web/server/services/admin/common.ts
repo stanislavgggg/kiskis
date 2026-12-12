@@ -1,4 +1,4 @@
-import { Prisma, type Match, type Round, type Tournament } from '@kiskis/db';
+import { Prisma, type Round, type Tournament } from '@kiskis/db';
 import {
   ApiError,
   parseAuditMeta,
@@ -8,7 +8,8 @@ import {
 } from '@kiskis/shared';
 import { iso, money, type Tx } from '../common';
 
-export type AdminEntityType = 'Match' | 'Round' | 'Tournament' | 'User' | 'Payout' | 'TrackingLink';
+export type AdminEntityType =
+  'Match' | 'Round' | 'Tournament' | 'User' | 'Payout' | 'TrackingLink' | 'Competition';
 
 /**
  * Ровно одна запись `AdminAuditLog` (API_CONTRACT §6). Вызывать внутри транзакции действия.
@@ -76,29 +77,6 @@ export function roundDto(r: Round & { matches?: { id: string }[] }, matchIds?: s
     needsAdminDecision: r.needsAdminDecision,
     postponedAt: r.postponedAt ? iso(r.postponedAt) : null,
     matchIds: matchIds ?? (r.matches ?? []).map((m) => m.id),
-  };
-}
-
-export function matchDto(m: Match) {
-  return {
-    id: m.id,
-    roundId: m.roundId,
-    source: m.source,
-    provider: m.provider,
-    externalId: m.externalId,
-    sport: m.sport,
-    league: m.league,
-    home: m.home,
-    away: m.away,
-    homeLogoUrl: m.homeLogoUrl,
-    awayLogoUrl: m.awayLogoUrl,
-    startsAt: iso(m.startsAt),
-    status: m.status,
-    winner: m.winner,
-    homeScore: m.homeScore,
-    awayScore: m.awayScore,
-    overriddenBy: m.overriddenBy,
-    overriddenAt: m.overriddenAt ? iso(m.overriddenAt) : null,
   };
 }
 

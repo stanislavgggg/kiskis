@@ -2,6 +2,9 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@kiskis/db';
 import type { Clock } from '@kiskis/shared';
 import {
+  COMPETITIONS_IMPORT_JOB,
+  COMPETITION_SYNC_NOW_JOB,
+  onWorkerStart,
   processJob,
   runSync,
   runTick,
@@ -127,5 +130,178 @@ describe.skipIf(!hasDb)('worker tick / sync', () => {
     expect(await processJob(d, { name: SYNC_JOB, id: '2' })).toBeNull();
     expect(await runSync(d)).toBeNull();
     expect(await processJob(d, { name: 'other', id: '3' })).toBeUndefined();
+  });
+});
+
+describe.skipIf(!hasDb)('worker: автоподтягивание соревнований (GGG-117)', () => {
+  const store = (() => {
+    const h = new Map<string, Map<string, string>>();
+    return {
+      hget: async (k: string, f: string) => h.get(k)?.get(f) ?? null,
+      hset: async (k: string, f: string, v: string) => {
+        const m = h.get(k) ?? new Map<string, string>();
+        m.set(f, v);
+        h.set(k, m);
+        return 1;
+      },
+      hgetall: async (k: string) => Object.fromEntries(h.get(k) ?? []),
+      del: async (k: string) => {
+        h.clear();
+        return k ? 1 : 0;
+      },
+    };
+  })();
+  const clock = new TestClock();
+
+  async function mkDeps() {
+    const [{ FakeSportsProvider, DbQuotaGate }] = await Promise.all([import('@kiskis/engine')]);
+    const provider = new FakeSportsProvider(
+      'preview',
+      store,
+      undefined,
+      new DbQuotaGate(db, clock, { budget: 100, reserve: 20 }),
+    );
+    return { provider, d: deps(clock, { appEnv: 'preview', provider }) };
+  }
+
+  beforeEach(async () => {
+    await db.$executeRawUnsafe(
+      'TRUNCATE "AdminAuditLog","Prediction","Payout","Entry","Match","MatchSyncLog","Competition","ProviderUsage","Round","Tournament","User" RESTART IDENTITY CASCADE',
+    );
+    await store.del('x');
+    clock.t = T0;
+  });
+  afterAll(() => db.$disconnect());
+
+  it('имена задач и расписание — константы shared', async () => {
+    const { COMPETITIONS_IMPORT_JOB, COMPETITION_SYNC_NOW_JOB, COMPETITIONS_IMPORT_CRON } =
+      await import('@kiskis/shared');
+    expect([COMPETITIONS_IMPORT_JOB, COMPETITION_SYNC_NOW_JOB, COMPETITIONS_IMPORT_CRON]).toEqual([
+      'competitions-import',
+      'competition-sync-now',
+      '0 3 * * *',
+    ]);
+  });
+
+  it('старт воркера: набор по умолчанию создан, догоняющий запуск нужен; после импорта — нет', async () => {
+    const { provider, d } = await mkDeps();
+    expect(await onWorkerStart(d)).toBe(true);
+    expect(await db.competition.count()).toBe(3);
+    expect(await db.providerUsage.count()).toBe(0); // bootstrap без запросов к провайдеру
+    await provider.setFixture('f1', {
+      sport: 'FOOTBALL',
+      league: 'Seed Premier',
+      home: 'A',
+      away: 'B',
+      startsAt: at(24 * H).toISOString(),
+      status: 'SCHEDULED',
+      competitionExternalId: 'fake-epl',
+      season: '2026',
+    });
+    await provider.setCompetition('fake-epl', {
+      sport: 'FOOTBALL',
+      type: 'LEAGUE',
+      name: 'Seed Premier',
+      currentSeason: '2026',
+    });
+    await provider.setCompetition('fake-ucl', {
+      sport: 'FOOTBALL',
+      type: 'CUP',
+      name: 'Cup',
+      currentSeason: '2026',
+    });
+    await provider.setCompetition('fake-nba', {
+      sport: 'BASKETBALL',
+      type: 'LEAGUE',
+      name: 'NBA',
+      currentSeason: '2026-2027',
+    });
+    const res = await processJob(d, { name: COMPETITIONS_IMPORT_JOB, id: '1' });
+    expect(res).toHaveLength(3);
+    expect(await db.match.count()).toBe(1);
+    expect(await onWorkerStart(d)).toBe(false); // все синхронизированы < 24 ч назад
+    clock.t = at(25 * H);
+    expect(await onWorkerStart(d)).toBe(true); // по Clock прошло > 24 ч
+  });
+
+  it('повторный импорт в те же сутки ничего не меняет (идемпотентность)', async () => {
+    const { provider, d } = await mkDeps();
+    await onWorkerStart(d);
+    await provider.setFixture('f1', {
+      sport: 'FOOTBALL',
+      league: 'Seed Premier',
+      home: 'A',
+      away: 'B',
+      startsAt: at(24 * H).toISOString(),
+      status: 'SCHEDULED',
+      competitionExternalId: 'fake-epl',
+      season: '2026',
+    });
+    await db.competition.updateMany({ data: { currentSeason: '2026' } });
+    await processJob(d, { name: COMPETITIONS_IMPORT_JOB, id: '1' });
+    const logs = await db.matchSyncLog.count();
+    const again = (await processJob(d, { name: COMPETITIONS_IMPORT_JOB, id: '2' })) as {
+      created: number;
+      updated: number;
+    }[];
+    expect(again.every((r) => r.created === 0 && r.updated === 0)).toBe(true);
+    expect(await db.matchSyncLog.count()).toBe(logs);
+    expect(await db.adminAuditLog.count()).toBe(0);
+  });
+
+  it('sync-now: импорт одного соревнования; без провайдера и без id — no-op', async () => {
+    const { provider, d } = await mkDeps();
+    await onWorkerStart(d);
+    const epl = await db.competition.findFirstOrThrow({ where: { externalId: 'fake-epl' } });
+    await db.competition.update({ where: { id: epl.id }, data: { currentSeason: '2026' } });
+    await provider.setFixture('f1', {
+      sport: 'FOOTBALL',
+      league: 'Seed Premier',
+      home: 'A',
+      away: 'B',
+      startsAt: at(24 * H).toISOString(),
+      status: 'SCHEDULED',
+      competitionExternalId: 'fake-epl',
+      season: '2026',
+    });
+    const res = (await processJob(d, {
+      name: COMPETITION_SYNC_NOW_JOB,
+      id: '1',
+      data: { competitionId: epl.id },
+    })) as { created: number };
+    expect(res.created).toBe(1);
+    expect(await processJob(d, { name: COMPETITION_SYNC_NOW_JOB, id: '2', data: {} })).toBeNull();
+    const noProvider = deps(clock, { provider: null });
+    expect(await processJob(noProvider, { name: COMPETITIONS_IMPORT_JOB, id: '3' })).toBeNull();
+    expect(await onWorkerStart(noProvider)).toBe(false);
+  });
+
+  it('квота исчерпана: синк живых матчей пропускает итерацию (quotaExhausted), импорт — PROVIDER_QUOTA_EXHAUSTED', async () => {
+    const { d } = await mkDeps();
+    await onWorkerStart(d);
+    await db.providerUsage.create({
+      data: { provider: 'fake', day: new Date('2027-03-10T00:00:00Z'), requests: 100 },
+    });
+    const logs: string[] = [];
+    d.log = (m) => logs.push(m);
+    await db.match.create({
+      data: {
+        source: 'API',
+        provider: 'fake',
+        externalId: 'k1',
+        sport: 'FOOTBALL',
+        league: 'L',
+        home: 'A',
+        away: 'B',
+        startsAt: at(2 * H),
+      },
+    });
+    const sync = await runSync(d);
+    expect(sync?.quotaExhausted).toBe(true);
+    expect(logs.some((m) => m.includes('quota'))).toBe(true);
+    const imp = (await processJob(d, { name: COMPETITIONS_IMPORT_JOB, id: '1' })) as {
+      error: string | null;
+    }[];
+    expect(imp.every((r) => r.error === 'PROVIDER_QUOTA_EXHAUSTED')).toBe(true);
   });
 });

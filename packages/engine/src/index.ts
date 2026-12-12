@@ -9,3 +9,5 @@ export * from './providers/types';
 export * from './providers/apiSports';
 export * from './providers/fake';
 export * from './providers/factory';
+export * from './quota';
+export * from './competitions';

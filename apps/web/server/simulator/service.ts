@@ -1,7 +1,9 @@
 import {
   FakeSportsProvider,
   lockRoundTx,
+  runCompetitionsImport,
   runSyncIteration,
+  setProviderUsage,
   settleRound,
   type SettleResult,
 } from '@kiskis/engine';
@@ -9,7 +11,9 @@ import {
   ApiError,
   loadAuthEnv,
   type Pick,
+  type simulatorProviderCompetitionSchema,
   type simulatorProviderFixtureSchema,
+  type simulatorProviderUsageBodySchema,
   type simulatorResultBodySchema,
 } from '@kiskis/shared';
 import type { z } from 'zod';
@@ -18,6 +22,8 @@ import { cancelMatch, overrideMatch } from '../services/admin/matches';
 
 type ResultBody = z.infer<typeof simulatorResultBodySchema>;
 type FixtureBody = z.infer<typeof simulatorProviderFixtureSchema>;
+type CompetitionBody = z.infer<typeof simulatorProviderCompetitionSchema>;
+type UsageBody = z.infer<typeof simulatorProviderUsageBodySchema>;
 
 /** `{ now }` — выставить время, `{ shiftSeconds }` — сдвинуть. Затем сразу ставит tick воркера. */
 export async function setClock(
@@ -99,17 +105,45 @@ export async function putFixture(deps: Deps, externalId: string, body: FixtureBo
   return { externalId, ...body };
 }
 
-/** Одна итерация воркера синка против fake-провайдера (с импортом фикстур из окна, как на staging-воркере). */
+export async function putCompetition(deps: Deps, externalId: string, body: CompetitionBody) {
+  await fakeProvider(deps).setCompetition(externalId, body);
+  return { externalId, ...body };
+}
+
+/**
+ * Одна итерация воркера синка против fake-провайдера (с импортом фикстур без соревнования из окна, как на
+ * staging-воркере; триггер `SIMULATOR`, приоритет квоты — как у синка живых матчей).
+ */
 export async function syncNow(deps: Deps) {
   const r = await runSyncIteration(deps.db, fakeProvider(deps), deps.clock, {
     createFromWindow: true,
+    trigger: 'SIMULATOR',
   });
   return {
     created: r.created,
     updated: r.updated,
     skippedOverridden: r.skippedOverridden,
     skippedLocked: r.skippedLocked,
+    quotaExhausted: r.quotaExhausted === true,
   };
+}
+
+/** Одна итерация ежедневного импорта tracked-соревнований по `Clock.now()` (триггер `SIMULATOR`). */
+export async function importTrackedNow(deps: Deps) {
+  const competitions = await runCompetitionsImport(
+    deps.db,
+    fakeProvider(deps),
+    deps.clock,
+    'SIMULATOR',
+  );
+  return { competitions };
+}
+
+/** Задать счётчик квоты на сегодня (UTC-сутки `Clock`). */
+export async function putProviderUsage(deps: Deps, body: UsageBody) {
+  fakeProvider(deps);
+  await setProviderUsage(deps.db, deps.clock, body.provider, body.requests, body.remainingReported);
+  return body;
 }
 
 export const SESSION_MAX_AGE_SECONDS = 7 * 24 * 3600;

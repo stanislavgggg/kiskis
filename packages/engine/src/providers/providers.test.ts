@@ -213,3 +213,126 @@ describe('createSportsProvider', () => {
     ).toBe('api-sports:basketball');
   });
 });
+
+describe('API-Sports: каталог и фикстуры соревнования (GGG-117)', () => {
+  const calls: string[] = [];
+  const mock = (response: unknown[]) =>
+    (async (url: URL) => {
+      calls.push(String(url));
+      return new Response(JSON.stringify({ errors: [], response }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+  it('football /leagues: тип, страна, текущий сезон (current = true)', async () => {
+    const p = new ApiSportsProvider({
+      apiKey: 'k',
+      fetch: mock([
+        {
+          league: { id: 39, name: 'Premier League', type: 'League', logo: 'l.png' },
+          country: { name: 'England' },
+          seasons: [
+            { year: 2025, current: false },
+            { year: 2026, current: true },
+          ],
+        },
+        {
+          league: { id: 2, name: 'UEFA Champions League', type: 'Cup' },
+          country: { name: 'World' },
+          seasons: [],
+        },
+      ]),
+    });
+    const out = await p.searchCompetitions({
+      sport: 'FOOTBALL',
+      name: 'league',
+      country: 'England',
+    });
+    expect(calls.at(-1)).toBe(
+      'https://v3.football.api-sports.io/leagues?search=league&country=England',
+    );
+    expect(out[0]).toMatchObject({
+      provider: 'api-sports:football',
+      externalId: '39',
+      type: 'LEAGUE',
+      country: 'England',
+      currentSeason: '2026',
+    });
+    expect(out[1]).toMatchObject({ type: 'CUP', currentSeason: null });
+  });
+
+  it('basketball /leagues: текущий сезон — максимальный; getCompetition по id', async () => {
+    const p = new ApiSportsProvider({
+      apiKey: 'k',
+      fetch: mock([
+        {
+          id: 12,
+          name: 'NBA',
+          type: 'League',
+          country: { name: 'USA' },
+          seasons: [{ season: '2025-2026' }, { season: '2026-2027' }],
+        },
+      ]),
+    });
+    expect(await p.getCompetition('BASKETBALL', '12')).toMatchObject({
+      externalId: '12',
+      currentSeason: '2026-2027',
+    });
+    expect(calls.at(-1)).toBe('https://v1.basketball.api-sports.io/leagues?id=12');
+    expect(await p.getCompetition('BASKETBALL', '99')).toBeNull();
+  });
+
+  it('football fetchCompetitionFixtures: ровно 1 запрос league+season+from+to, метаданные матча', async () => {
+    const n = calls.length;
+    const raw = {
+      ...footballRaw(),
+      league: { id: 39, name: 'Premier League', season: 2026, round: 'Regular Season - 15' },
+      fixture: { ...(footballRaw() as { fixture: object }).fixture, venue: { name: 'Anfield' } },
+    };
+    const p = new ApiSportsProvider({ apiKey: 'k', fetch: mock([raw]) });
+    const from = new Date('2027-03-03T12:00:00Z');
+    const to = new Date('2027-04-09T12:00:00Z');
+    const out = await p.fetchCompetitionFixtures({
+      sport: 'FOOTBALL',
+      competitionExternalId: '39',
+      season: '2026',
+      from,
+      to,
+    });
+    expect(calls.length - n).toBe(1);
+    expect(calls.at(-1)).toBe(
+      'https://v3.football.api-sports.io/fixtures?league=39&season=2026&from=2027-03-03&to=2027-04-09',
+    );
+    expect(out[0]).toMatchObject({
+      competitionExternalId: '39',
+      season: '2026',
+      stage: 'Regular Season - 15',
+      venue: 'Anfield',
+    });
+  });
+
+  it('basketball fetchCompetitionFixtures: окно фильтруется на нашей стороне', async () => {
+    const mk = (id: number, ts: number) => ({
+      id,
+      timestamp: ts,
+      status: { short: 'NS' },
+      league: { id: 12, name: 'NBA', season: '2026-2027' },
+      teams: { home: { name: 'H' }, away: { name: 'A' } },
+      scores: { home: { total: null }, away: { total: null } },
+    });
+    const from = new Date('2027-03-03T00:00:00Z');
+    const to = new Date('2027-04-09T00:00:00Z');
+    const inside = Date.parse('2027-03-20T00:00:00Z') / 1000;
+    const outside = Date.parse('2027-06-20T00:00:00Z') / 1000;
+    const p = new ApiSportsProvider({ apiKey: 'k', fetch: mock([mk(1, inside), mk(2, outside)]) });
+    const out = await p.fetchCompetitionFixtures({
+      sport: 'BASKETBALL',
+      competitionExternalId: '12',
+      season: '2026-2027',
+      from,
+      to,
+    });
+    expect(out.map((f) => f.externalId)).toEqual(['1']);
+    expect(calls.at(-1)).toBe(
+      'https://v1.basketball.api-sports.io/games?league=12&season=2026-2027',
+    );
+  });
+});

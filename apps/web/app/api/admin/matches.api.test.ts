@@ -207,7 +207,7 @@ describe.skipIf(!hasDb)('admin: matches — список / создание / п
       expect(await auditRows()).toHaveLength(0);
     });
 
-    it('матч в раунде: startsAt < lockAt → 422; sport ≠ турнира → 422; не PENDING-раунд → 409', async () => {
+    it('матч в раунде: startsAt < lockAt → 422; sport ≠ турнира → 422; SETTLED-раунд → 409 (LOCKED можно, GGG-117)', async () => {
       const {
         round,
         matches: [m],
@@ -219,9 +219,12 @@ describe.skipIf(!hasDb)('admin: matches — список / создание / п
       );
       await expectError(await patch(m!.id, { sport: 'BASKETBALL' }), 422, 'SPORT_MISMATCH');
       expect((await patch(m!.id, { startsAt: at(6 * H).toISOString() })).status).toBe(200);
+      // GGG-117: PATCH startsAt подчиняется правилам «Перенести время» — LOCKED-раунд допустим, SETTLED — нет.
       await db.round.update({ where: { id: round.id }, data: { status: 'LOCKED' } });
+      expect((await patch(m!.id, { startsAt: at(7 * H).toISOString() })).status).toBe(200);
+      await db.round.update({ where: { id: round.id }, data: { status: 'SETTLED' } });
       await expectError(
-        await patch(m!.id, { startsAt: at(7 * H).toISOString() }),
+        await patch(m!.id, { startsAt: at(8 * H).toISOString() }),
         409,
         'ROUND_NOT_EDITABLE',
       );
@@ -297,6 +300,9 @@ describe.skipIf(!hasDb)('admin: matches — импорт из SportsProvider', (
         throw new ProviderError('upstream down');
       },
       fetchByExternalIds: async () => [],
+      searchCompetitions: async () => [],
+      getCompetition: async () => null,
+      fetchCompetitionFixtures: async () => [],
     };
     useTestDeps(clock, failing);
     await expectError(await imp(window), 502, 'PROVIDER_ERROR');
@@ -323,6 +329,9 @@ describe.skipIf(!hasDb)('admin: matches — импорт из SportsProvider', (
         throw new ProviderError('upstream 500');
       },
       fetchByExternalIds: async () => [],
+      searchCompetitions: async () => [],
+      getCompetition: async () => null,
+      fetchCompetitionFixtures: async () => [],
     };
     useTestDeps(clock, failing);
     const res = await imp(window);

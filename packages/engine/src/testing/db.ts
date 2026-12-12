@@ -31,7 +31,7 @@ export const at = (offsetMs: number, base: Date = T0) => new Date(base.getTime()
 
 export async function resetDb(): Promise<void> {
   await db.$executeRawUnsafe(
-    'TRUNCATE "AdminAuditLog","Prediction","Payout","Entry","Match","Round","Tournament","TrackingClick","TrackingLink","Account","Session","VerificationToken","User" RESTART IDENTITY CASCADE',
+    'TRUNCATE "AdminAuditLog","Prediction","Payout","Entry","Match","MatchSyncLog","Competition","ProviderUsage","Round","Tournament","TrackingClick","TrackingLink","Account","Session","VerificationToken","User" RESTART IDENTITY CASCADE',
   );
 }
 

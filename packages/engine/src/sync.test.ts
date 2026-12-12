@@ -53,7 +53,7 @@ const fx = (over: Partial<ProviderFixture> = {}): ProviderFixture => ({
 });
 const get = (externalId = 'e1') =>
   db.match.findUniqueOrThrow({ where: { provider_externalId: { provider: 'fake', externalId } } });
-const create = { create: true };
+const create = { create: true, trigger: 'SIMULATOR', clock } as const;
 
 describe.skipIf(!hasDb)('syncFixtures', () => {
   beforeEach(resetDb);
@@ -87,7 +87,9 @@ describe.skipIf(!hasDb)('syncFixtures', () => {
   });
 
   it('create=false не создаёт новые матчи', async () => {
-    expect(await syncFixtures(db, [fx()], { create: false })).toMatchObject({ created: 0 });
+    expect(
+      await syncFixtures(db, [fx()], { create: false, trigger: 'SIMULATOR', clock }),
+    ).toMatchObject({ created: 0 });
     expect(await db.match.count()).toBe(0);
   });
 
@@ -294,7 +296,60 @@ describe.skipIf(!hasDb)('runSyncIteration / syncTrackedMatches (fake provider)',
       overriddenBy: 'admin',
     });
     const r = await syncTrackedMatches(db, provider, clock);
-    expect(r).toMatchObject({ updated: 0, skippedOverridden: 0 });
+    // override опрашивается только ради снимка провайдера (GGG-117): игровые поля не меняются
+    expect(r).toMatchObject({ updated: 0, skippedOverridden: 1 });
     expect((await db.match.findMany({ where: { status: 'LIVE' } })).length).toBe(0);
+  });
+});
+
+describe.skipIf(!hasDb)('синк живых матчей: снимок у матчей с override (GGG-117)', () => {
+  beforeEach(resetDb);
+  afterAll(() => db.$disconnect());
+
+  it('матч с override опрашивается: игровые поля не меняются, снимок обновляется, лога нет', async () => {
+    const store = new MemStore();
+    const provider = new FakeSportsProvider('preview', store);
+    const admin = await db.user.create({ data: { email: 'a@x.test', role: 'ADMIN' } });
+    const m = await mkMatch({
+      source: 'API',
+      provider: 'fake',
+      externalId: 'ov',
+      startsAt: at(5 * H),
+      status: 'FINISHED',
+      winner: 'AWAY',
+      homeScore: 0,
+      awayScore: 1,
+      overriddenBy: admin.id,
+      overriddenAt: T0,
+    });
+    await provider.setFixture('ov', {
+      sport: 'FOOTBALL',
+      league: 'League',
+      home: 'H',
+      away: 'A',
+      startsAt: at(5 * H).toISOString(),
+      status: 'FINISHED',
+      winner: 'HOME',
+      homeScore: 2,
+      awayScore: 0,
+    });
+    const r = await syncTrackedMatches(db, provider, clock);
+    expect(r).toMatchObject({ updated: 0, skippedOverridden: 1 });
+    expect(await db.match.findUniqueOrThrow({ where: { id: m.id } })).toMatchObject({
+      status: 'FINISHED',
+      winner: 'AWAY',
+      providerStatus: 'FINISHED',
+      providerWinner: 'HOME',
+      providerHomeScore: 2,
+    });
+    expect(await db.matchSyncLog.count()).toBe(0);
+    // повтор — снимок не меняется, providerSyncedAt не трогается
+    const before = (await db.match.findUniqueOrThrow({ where: { id: m.id } })).providerSyncedAt;
+    clock.set(at(H));
+    await syncTrackedMatches(db, provider, clock);
+    expect((await db.match.findUniqueOrThrow({ where: { id: m.id } })).providerSyncedAt).toEqual(
+      before,
+    );
+    clock.set(T0);
   });
 });

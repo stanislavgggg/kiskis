@@ -1,5 +1,5 @@
 import { Redis } from 'ioredis';
-import { createSportsProvider, type SportsProvider } from '@kiskis/engine';
+import { DbQuotaGate, createSportsProvider, type SportsProvider } from '@kiskis/engine';
 import { getPrisma, type PrismaClient } from '@kiskis/db';
 import {
   OffsetClock,
@@ -7,7 +7,9 @@ import {
   TICK_QUEUE,
   createClock,
   loadConfig,
+  loadProviderQuotaConfig,
   type Clock,
+  type ProviderQuotaConfig,
 } from '@kiskis/shared';
 
 /** Зависимости серверного кода. Тесты подменяют их через `setTestDeps`. */
@@ -19,6 +21,8 @@ export interface Deps {
   getSessionUserId(req: Request): Promise<string | null>;
   /** Источник спортивных данных (fake на staging/preview, API-Sports иначе); `null` — не настроен. */
   getProvider(): SportsProvider | null;
+  /** Бюджет и резерв квоты провайдера (env, Zod); по умолчанию из `loadProviderQuotaConfig()`. */
+  quotaConfig?: ProviderQuotaConfig;
   /** Управление временем и воркером для staging-симулятора; только при APP_ENV=staging|preview. */
   simulator?: SimulatorControl;
 }
@@ -65,6 +69,8 @@ function getProvider(): SportsProvider | null {
       apiKey: config.API_SPORTS_KEY,
       // Redis нужен только fake-провайдеру (staging|preview).
       store: ['staging', 'preview'].includes(config.APP_ENV) ? getRedis() : (null as never),
+      // Каждый запрос к провайдеру проходит через дневной счётчик квоты (API_CONTRACT §8).
+      quota: new DbQuotaGate(getPrisma(), getClock(), loadProviderQuotaConfig()),
     });
   }
   return cachedProvider;
