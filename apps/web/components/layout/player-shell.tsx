@@ -3,17 +3,29 @@ import Link from 'next/link';
 import { Medal, ScrollText, Trophy } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { Wordmark } from '@/components/brand/wordmark';
+import { getPrisma } from '@kiskis/db';
 import { auth } from '@/server/auth/auth';
 import { NavLink } from './nav-link';
 import { SiteFooter } from './site-footer';
 
 /** Сессия для шапки: любая ошибка (нет env/БД) = гость, шапка не должна ронять страницу. */
-async function headerUser(): Promise<{ initial: string } | null> {
+async function headerUser(): Promise<{ initial: string; isAdmin: boolean } | null> {
   try {
     const session = await auth();
     if (!session?.user) return null;
     const src = session.user.name || session.user.email || '';
-    return { initial: (src.trim()[0] ?? '•').toUpperCase() };
+    const initial = (src.trim()[0] ?? '•').toUpperCase();
+    let isAdmin = false;
+    try {
+      const u = await getPrisma().user.findUnique({
+        where: { id: session.user.id },
+        select: { role: true },
+      });
+      isAdmin = u?.role === 'ADMIN';
+    } catch {
+      /* роль не определилась — ссылку Admin не показываем */
+    }
+    return { initial, isAdmin };
   } catch {
     return null;
   }
@@ -64,6 +76,16 @@ export async function PlayerShell({
             ))}
           </nav>
           <div className="ml-auto flex items-stretch">
+            {user?.isAdmin ? (
+              <NavLink
+                href="/admin"
+                data-testid="header-admin"
+                className="flex items-center border-l px-4 text-base font-semibold text-foreground hover:bg-olive md:px-6"
+                activeClassName="text-primary"
+              >
+                {t('nav.admin')}
+              </NavLink>
+            ) : null}
             {user ? (
               <NavLink
                 href="/profile"

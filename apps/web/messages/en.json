@@ -603,8 +603,7 @@
       "network": "We can't reach the server. Check your connection and try again."
     },
     "signOutConfirm": "Sign out",
-    "consent": "I am 18+ and agree to the {link}",
-    "consentLink": "Terms & Rules",
+    "consent": "I am 18+ and agree to the <link>Terms & Rules</link>",
     "consentRequired": "Tick the box to continue.",
     "footnote": "18+ Free-to-play prediction game. Play responsibly."
   },
