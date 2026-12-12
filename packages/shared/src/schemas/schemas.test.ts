@@ -68,7 +68,16 @@ describe('adminMatchOverrideSchema', () => {
 
 describe('audit meta', () => {
   it('has schema for each AdminAction of prisma enum', () => {
-    expect(ADMIN_ACTIONS).toHaveLength(19);
+    expect(ADMIN_ACTIONS).toHaveLength(25);
+    for (const a of [
+      'COMPETITION_TRACK',
+      'COMPETITION_UNTRACK',
+      'COMPETITION_UPDATE',
+      'COMPETITION_SYNC',
+      'MATCH_RESCHEDULE',
+      'MATCH_RESYNC',
+    ])
+      expect(ADMIN_ACTIONS).toContain(a);
   });
   it('rejects PII keys at any depth', () => {
     for (const a of ADMIN_ACTIONS) {
