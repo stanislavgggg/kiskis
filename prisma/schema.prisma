@@ -395,7 +395,7 @@ model PointLedgerEntry {
   sourceType     PointSourceType
   sourceId       String // Round.id | Tournament.id | requestId (ADMIN)
   subjectId      String? // Entry.id (ROUND_SURVIVED, TOURNAMENT_WIN) | Prediction.id (EXACT_SKILL_SCORE) | null (ADMIN)
-  awardKey       String // слот: "<reason>:<sourceId>:<subjectId>" | "ADMIN_ADJUSTMENT:<requestId>" (функции packages/shared)
+  awardKey       String // слот: "<reason>:<sourceId>:<subjectId>" | "ADMIN_ADJUSTMENT:<userId>:<requestId>" (функции packages/shared)
   idempotencyKey String          @unique // "<awardKey>#<n>", n ≥ 1
   seasonId       String // "YYYY-MM" — UTC-месяц Clock.now() в момент записи (закрытый месяц не меняется)
   actorId        String? // User.id админа — только ADMIN_ADJUSTMENT

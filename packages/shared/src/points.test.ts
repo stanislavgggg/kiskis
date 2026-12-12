@@ -42,7 +42,7 @@ describe('POINTS_RULES (SPEC §12.2)', () => {
 describe('ключи идемпотентности', () => {
   it('awardKey / adminAwardKey / ledgerIdempotencyKey', () => {
     expect(awardKey('ROUND_SURVIVED', 'r1', 'e1')).toBe('ROUND_SURVIVED:r1:e1');
-    expect(adminAwardKey('u-1')).toBe('ADMIN_ADJUSTMENT:u-1');
+    expect(adminAwardKey('u1', 'r-1')).toBe('ADMIN_ADJUSTMENT:u1:r-1');
     expect(ledgerIdempotencyKey('k', 1)).toBe('k#1');
     expect(() => ledgerIdempotencyKey('k', 0)).toThrow();
   });
@@ -113,7 +113,7 @@ describe('planLedgerDeltas — идемпотентность начислени
       [],
       [
         {
-          awardKey: adminAwardKey('x'),
+          awardKey: adminAwardKey('u1', 'x'),
           userId: 'u1',
           reason: 'ADMIN_ADJUSTMENT',
           sourceType: 'ADMIN',

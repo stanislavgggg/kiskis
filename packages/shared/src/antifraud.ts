@@ -36,6 +36,11 @@ export const ANTIFRAUD_CONFIG: AntifraudConfig = antifraudConfigSchema.parse({
 /** Заголовок с идентификатором устройства клиента (uuid в localStorage, SPEC §12.5). */
 export const DEVICE_ID_HEADER = 'x-device-id';
 export const deviceIdSchema = z.string().trim().min(8).max(128);
+/**
+ * Только APP_ENV=staging|preview: IP для сигнала антифрода берётся из этого заголовка (QA задаёт IP явно,
+ * все сессии QA идут с одного адреса). В production игнорируется. API_CONTRACT «Общие правила».
+ */
+export const SIM_CLIENT_IP_HEADER = 'x-sim-client-ip';
 
 /** Нормализация кошелька для сравнения: EVM (0x…) — lower-case, остальные (TRON) — как есть. */
 export function normalizeWallet(address: string): string {

@@ -53,8 +53,8 @@ export function awardKey(reason: SystemPointReason, sourceId: string, subjectId:
   return `${reason}:${sourceId}:${subjectId}`;
 }
 /** Слот ручной корректировки: requestId (uuid клиента) — повтор запроса не создаёт вторую запись. */
-export function adminAwardKey(requestId: string): string {
-  return `ADMIN_ADJUSTMENT:${requestId}`;
+export function adminAwardKey(userId: string, requestId: string): string {
+  return `ADMIN_ADJUSTMENT:${userId}:${requestId}`;
 }
 /** Ключ записи: `<awardKey>#<n>`, n ≥ 1 — номер записи в слоте (1 — начисление, дальше — корректировки). */
 export function ledgerIdempotencyKey(key: string, n: number): string {
