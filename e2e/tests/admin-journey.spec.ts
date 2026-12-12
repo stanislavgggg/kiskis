@@ -300,12 +300,24 @@ test.describe('Админка: 6 разделов', () => {
     const overflow = async (label: string) => {
       const r = await admin.evaluate(() => {
         const iw = window.innerWidth;
+        // Элементы, реально выходящие за край страницы. Содержимое прокручиваемых контейнеров (ячейки таблицы)
+        // не считаем, кроме абсолютных потомков без позиционированного предка внутри скролла — они утекают.
+        const clips = (v: string) => v !== 'visible';
+        const leaks = (e: HTMLElement): boolean => {
+          const abs = getComputedStyle(e).position === 'absolute';
+          for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+            const cs = getComputedStyle(p);
+            if (clips(cs.overflowX)) return abs;
+            if (cs.position !== 'static') return false;
+          }
+          return true;
+        };
         const off = [...document.querySelectorAll<HTMLElement>('body *')]
-          .filter((e) => e.getBoundingClientRect().right > iw + 1)
+          .filter((e) => e.getBoundingClientRect().right > iw + 1 && leaks(e))
           .slice(0, 8)
           .map(
             (e) =>
-              `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 80)} right=${Math.round(e.getBoundingClientRect().right)}`,
+              `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 80)}[testid=${e.dataset.testid ?? ''}] right=${Math.round(e.getBoundingClientRect().right)}`,
           );
         return { sw: document.documentElement.scrollWidth, iw, off };
       });
