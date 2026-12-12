@@ -11,6 +11,7 @@ export const ENTITY_TYPES = [
   'User',
   'Payout',
   'TrackingLink',
+  'Competition',
 ] as const;
 export const entityTypeSchema = z.enum(ENTITY_TYPES);
 
@@ -39,12 +40,28 @@ const changes = z.record(z.string(), z.object({ from: z.unknown(), to: z.unknown
 export const AUDIT_META_SCHEMAS = {
   MATCH_CREATE: meta({ homeLogoUrl: z.string().nullish(), awayLogoUrl: z.string().nullish() }),
   MATCH_IMPORT: meta({ matchIds: ids }),
+  COMPETITION_TRACK: meta({ created: z.boolean() }),
+  COMPETITION_UNTRACK: meta({}),
+  COMPETITION_UPDATE: meta({ changes }),
+  COMPETITION_SYNC: meta({ matchIds: ids, created: z.number().int(), updated: z.number().int() }),
+  MATCH_RESCHEDULE: meta({
+    oldStartsAt: isoDate,
+    newStartsAt: isoDate,
+    overridden: z.boolean(),
+    bulkId: z.string().optional(),
+  }),
+  MATCH_RESYNC: meta({
+    changes: changes.optional(),
+    releasedOverride: z.boolean().optional(),
+    bulkId: z.string().optional(),
+  }),
   MATCH_UPDATE: meta({
     changes,
     homeLogoUrl: z.string().nullish(),
     awayLogoUrl: z.string().nullish(),
   }),
   MATCH_CANCEL: meta({
+    bulkId: z.string().optional(),
     via,
     resettledRoundId: cuid.optional(),
     changedEntryIds: ids.optional(),
@@ -54,7 +71,7 @@ export const AUDIT_META_SCHEMAS = {
     resettledRoundId: cuid.optional(),
     changedEntryIds: ids.optional(),
   }),
-  ROUND_CREATE: meta({ index: z.number().int(), lockAt: isoDate }),
+  ROUND_CREATE: meta({ index: z.number().int(), lockAt: isoDate, matchIds: ids.optional() }),
   ROUND_UPDATE: meta({ oldLockAt: isoDate, newLockAt: isoDate }),
   ROUND_POSTPONE: meta({
     fromStatus: roundStatusSchema,

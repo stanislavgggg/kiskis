@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MATCH_DAYS_MAX_RANGE, attentionReasonSchema, seasonSchema } from '../competitions';
 import {
   cuid,
   isoDate,
@@ -61,9 +62,24 @@ export const adminTournamentSchema = z.object({
   startAt: isoDate,
   endAt: isoDate,
 });
+/**
+ * Создание раунда (GGG-117, «Конструктор раунда»): без `matchIds` — прежнее поведение (`lockAt` обязателен);
+ * с `matchIds` (1–5 уникальных) — создать раунд и задать состав одной операцией, `lockAt` по умолчанию —
+ * самый ранний `startsAt`. `index` по умолчанию `max(index) + 1`.
+ */
 export const adminRoundCreateSchema = z
-  .object({ index: z.number().int().min(1), lockAt: isoDate })
-  .strict();
+  .object({
+    index: z.number().int().min(1).optional(),
+    lockAt: isoDate.optional(),
+    matchIds: z.array(cuid).min(1).max(5).optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.matchIds === undefined && v.lockAt === undefined)
+      ctx.addIssue({ code: 'custom', message: 'lockAt is required', path: ['lockAt'] });
+    if (v.matchIds && new Set(v.matchIds).size !== v.matchIds.length)
+      ctx.addIssue({ code: 'custom', message: 'Duplicate matchId', path: ['matchIds'] });
+  });
 export const adminRoundPatchSchema = z.union([
   z.object({ lockAt: isoDate }).strict(),
   z.object({ postpone: z.literal(true), lockAt: isoDate }).strict(),
@@ -85,18 +101,58 @@ export const adminRoundSchema = z.object({
 });
 
 // ---- Matches ----
-export const adminMatchesQuerySchema = paginationQuerySchema.extend({
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const matchPeriodSchema = z.enum(['past', 'today', 'future']);
+export const matchAssignmentSchema = z.enum(['inRound', 'free']);
+/** Общие фильтры списка матчей и вида по дням (API_CONTRACT «Список матчей»). */
+const matchFilterShape = {
   sport: sportSchema.optional(),
+  /** id соревнования или `none` — матчи без соревнования. */
+  competitionId: cuid.optional(),
+  stage: z.string().max(120).optional(),
+  team: z.string().max(120).optional(),
+  q: z.string().max(120).optional(),
+  status: matchStatusSchema.optional(),
+  assignment: matchAssignmentSchema.optional(),
+  attention: z.enum(['true', 'false']).optional(),
   league: z.string().max(120).optional(),
   source: matchSourceSchema.optional(),
-  status: matchStatusSchema.optional(),
   roundId: cuid.optional(),
   unassigned: z.enum(['true', 'false']).optional(),
-});
+};
+export const adminMatchesQuerySchema = paginationQuerySchema
+  .extend({
+    ...matchFilterShape,
+    date: dateOnly.optional(),
+    period: matchPeriodSchema.optional(),
+    sort: z.enum(['asc', 'desc']).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.date && v.period)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'date and period are mutually exclusive',
+        path: ['date'],
+      });
+  });
+export const adminMatchesDaysQuerySchema = z
+  .object({ ...matchFilterShape, from: dateOnly, to: dateOnly })
+  .superRefine((v, ctx) => {
+    const from = Date.parse(`${v.from}T00:00:00.000Z`);
+    const to = Date.parse(`${v.to}T00:00:00.000Z`);
+    if (Number.isNaN(from) || Number.isNaN(to)) {
+      ctx.addIssue({ code: 'custom', message: 'Invalid date', path: ['from'] });
+      return;
+    }
+    if (to < from)
+      ctx.addIssue({ code: 'custom', message: 'to must not be before from', path: ['to'] });
+    else if ((to - from) / 86_400_000 + 1 > MATCH_DAYS_MAX_RANGE)
+      ctx.addIssue({
+        code: 'custom',
+        message: `Range must not exceed ${MATCH_DAYS_MAX_RANGE} days`,
+        path: ['to'],
+      });
+  });
 /** Путь локально хранимых логотипов (раздаёт `GET /api/uploads/logos/:name`). */
 export const LOGO_PATH_PREFIX = '/api/uploads/logos/';
 /** URL логотипа: http(s) либо путь загруженного через `uploads/logo` файла (javascript:/data: запрещены). */
@@ -134,6 +190,32 @@ export const adminMatchSchema = z.object({
   awayScore: z.number().int().nullable(),
   overriddenBy: z.string().nullable(),
   overriddenAt: isoDate.nullable(),
+  // GGG-117 (совместимое расширение)
+  originalStartsAt: isoDate.nullable(),
+  competition: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      type: z.enum(['LEAGUE', 'CUP']),
+      logoUrl: z.string().nullable(),
+    })
+    .nullable(),
+  season: z.string().nullable(),
+  stage: z.string().nullable(),
+  venue: z.string().nullable(),
+  round: z
+    .object({
+      id: z.string(),
+      index: z.number().int(),
+      status: roundStatusSchema,
+      needsAdminDecision: z.boolean(),
+      tournamentId: z.string(),
+      tournamentName: z.string(),
+      tournamentStatus: tournamentStatusSchema,
+    })
+    .nullable(),
+  predictionsCount: z.number().int(),
+  attentionReasons: z.array(attentionReasonSchema),
 });
 export const adminMatchesResponseSchema = pageSchema(adminMatchSchema);
 export const adminMatchImportResponseSchema = z.object({
@@ -144,21 +226,40 @@ export const adminMatchImportResponseSchema = z.object({
   matchIds: z.array(z.string()),
 });
 
+const metaString = z.string().trim().min(1).max(120);
+const matchBaseShape = {
+  sport: sportSchema,
+  league: z.string().trim().min(1).max(120),
+  home: z.string().trim().min(1).max(120),
+  away: z.string().trim().min(1).max(120),
+  startsAt: isoDate,
+  homeLogoUrl: logoUrlSchema.optional(),
+  awayLogoUrl: logoUrlSchema.optional(),
+};
+/** GGG-117: с `competitionId` поле `league` необязательно (по умолчанию имя соревнования); без него — обязательно. */
 export const adminMatchCreateSchema = z
   .object({
-    sport: sportSchema,
-    league: z.string().trim().min(1).max(120),
-    home: z.string().trim().min(1).max(120),
-    away: z.string().trim().min(1).max(120),
-    startsAt: isoDate,
-    homeLogoUrl: logoUrlSchema.optional(),
-    awayLogoUrl: logoUrlSchema.optional(),
+    ...matchBaseShape,
+    league: matchBaseShape.league.optional(),
+    competitionId: cuid.optional(),
+    season: metaString.optional(),
+    stage: metaString.optional(),
+    venue: metaString.optional(),
   })
-  .strict();
-export const adminMatchPatchSchema = adminMatchCreateSchema
-  .extend({
+  .strict()
+  .refine((v) => v.league !== undefined || v.competitionId !== undefined, {
+    message: 'league is required without competitionId',
+    path: ['league'],
+  });
+export const adminMatchPatchSchema = z
+  .object({
+    ...matchBaseShape,
     homeLogoUrl: logoUrlSchema.nullable().optional(),
     awayLogoUrl: logoUrlSchema.nullable().optional(),
+    competitionId: cuid.nullable(),
+    season: metaString.nullable(),
+    stage: metaString.nullable(),
+    venue: metaString.nullable(),
   })
   .partial()
   .strict()

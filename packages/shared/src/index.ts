@@ -10,3 +10,4 @@ export * from './auditMeta';
 export * from './schemas';
 export * from './queues';
 export * from './serverNow';
+export * from './competitions';

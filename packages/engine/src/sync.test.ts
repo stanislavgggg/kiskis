@@ -53,7 +53,7 @@ const fx = (over: Partial<ProviderFixture> = {}): ProviderFixture => ({
 });
 const get = (externalId = 'e1') =>
   db.match.findUniqueOrThrow({ where: { provider_externalId: { provider: 'fake', externalId } } });
-const create = { create: true };
+const create = { create: true, trigger: 'SIMULATOR', clock } as const;
 
 describe.skipIf(!hasDb)('syncFixtures', () => {
   beforeEach(resetDb);
@@ -87,7 +87,9 @@ describe.skipIf(!hasDb)('syncFixtures', () => {
   });
 
   it('create=false не создаёт новые матчи', async () => {
-    expect(await syncFixtures(db, [fx()], { create: false })).toMatchObject({ created: 0 });
+    expect(
+      await syncFixtures(db, [fx()], { create: false, trigger: 'SIMULATOR', clock }),
+    ).toMatchObject({ created: 0 });
     expect(await db.match.count()).toBe(0);
   });
 
