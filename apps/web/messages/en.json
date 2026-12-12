@@ -565,7 +565,6 @@
     "tournamentFinished": "This tournament is finished."
   },
   "auth": {
-    "title": "Sign in to LastPick",
     "welcomeBack": "Welcome back",
     "subtitle": "Sign in to LastPick",
     "emailLabel": "Email",
@@ -582,7 +581,8 @@
       "Verification": "That sign-in link has expired or was already used. Request a new one.",
       "AccessDenied": "Sign-in was declined. Please try again.",
       "CredentialsSignin": "Telegram sign-in failed or expired. Please try again.",
-      "Configuration": "Sign-in isn't set up correctly. Please try again later."
+      "Configuration": "Sign-in isn't set up correctly. Please try again later.",
+      "network": "We can't reach the server. Check your connection and try again."
     },
     "signOutConfirm": "Sign out",
     "consent": "I am 18+ and agree to the {link}",

@@ -69,7 +69,12 @@ function TelegramWidget({
   // Виджет монтируется один раз; без согласия поверх него — прозрачный перехватчик клика.
   return (
     <div className="relative flex min-h-touch justify-center">
-      <div ref={ref} data-testid="telegram-widget" className="flex justify-center" />
+      <div
+        ref={ref}
+        data-testid="telegram-widget"
+        className="flex justify-center"
+        inert={blocked}
+      />
       {blocked ? (
         <button
           type="button"
@@ -134,13 +139,14 @@ export function SignInDialog({
       if (res?.error) setError(res.error);
       else setSent(true);
     } catch {
-      setError('default');
+      setError('network');
     } finally {
       setSending(false);
     }
   };
 
   const onTelegram = async (u: TelegramUser) => {
+    if (!requireConsent()) return;
     setError(null);
     try {
       const res = await signIn('telegram', {
@@ -151,7 +157,7 @@ export function SignInDialog({
       if (res?.error) setError('CredentialsSignin');
       else window.location.assign(safeCallbackPath(callbackUrl));
     } catch {
-      setError('default');
+      setError('network');
     }
   };
 

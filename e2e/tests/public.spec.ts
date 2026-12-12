@@ -36,6 +36,15 @@ test.describe('E2E-03 публичные состояния (аноним, бе�
     await expect(page.getByTestId('signin-card')).toHaveCount(0);
   });
 
+  test('перехваченная модалка закрывается при переходе по Terms & Rules', async ({ page }) => {
+    await page.goto('/tournaments');
+    await page.getByTestId('header-signin').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('link', { name: en.auth.consentLink }).click();
+    await expect(page).toHaveURL(/\/rules$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('пустое состояние: список турниров', async ({ page }) => {
     const empty = (r: import('@playwright/test').Route) =>
       r.request().method() === 'GET'
