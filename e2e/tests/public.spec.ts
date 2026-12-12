@@ -12,6 +12,17 @@ test.describe('E2E-03 публичные состояния (аноним, бе�
     await expect(page.getByRole('button', { name: /language|язык|lang/i })).toHaveCount(0);
   });
 
+  test('лидерборд: гость видит подсказку Sign in под таблицей', async ({ page }) => {
+    await page.goto('/leaderboard');
+    const hint = page.getByTestId('leaderboard-guest-hint');
+    await expect(hint).toBeVisible();
+    await expect(hint).toContainText(en.leaderboard.guestHint);
+    await expect(hint.getByRole('link', { name: en.leaderboard.guestSignIn })).toHaveAttribute(
+      'href',
+      /\/signin/,
+    );
+  });
+
   test('анонимный вход: страница входа и экран «войдите»', async ({ page }) => {
     await page.goto('/signin');
     await expectNoRawKeys(page, '/signin');

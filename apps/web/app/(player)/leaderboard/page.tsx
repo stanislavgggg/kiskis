@@ -7,10 +7,13 @@ export default async function Page() {
   const t = await getTranslations('leaderboard');
   return (
     <div className="flex flex-col gap-6" data-testid="leaderboard-page">
-      <div>
-        <h1 className="text-3xl font-extrabold">{t('title')}</h1>
-        <p className="mt-1 text-muted-foreground">{t('subtitle')}</p>
-      </div>
+      <header className="border-b pb-6">
+        <h1 className="text-h2 tracking-tight">
+          {t('title')}
+          <span className="text-primary">.</span>
+        </h1>
+        <p className="mt-2 text-muted-foreground">{t('subtitle')}</p>
+      </header>
       <Suspense fallback={<ListSkeleton rows={2} />}>
         <LeaderboardView />
       </Suspense>
