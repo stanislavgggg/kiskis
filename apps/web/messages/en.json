@@ -235,7 +235,13 @@
     "walletNeeded": "Add a wallet address so we can send your prize.",
     "eliminated": "Out in round {round}",
     "eliminatedBan": "Removed from the tournament",
-    "openTournament": "Open"
+    "openTournament": "Open",
+    "editProfile": "Edit profile",
+    "tabOverview": "Overview",
+    "tabWallet": "Wallet",
+    "tabPicks": "Pick history",
+    "statPlayed": "{count, plural, one {tournament played} other {tournaments played}}",
+    "statBreakdown": "{alive} still in · {out} out"
   },
   "admin": {
     "nav": {
