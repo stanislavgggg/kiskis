@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { patchMeBodySchema, putPredictionsBodySchema } from './player';
 import { adminMatchOverrideSchema, logoUrlSchema } from './admin';
 import { AUDIT_META_SCHEMAS, ADMIN_ACTIONS } from '../auditMeta';
+import {
+  publicEmptyQuerySchema,
+  publicHomeMatchSchema,
+  publicLeaderboardTopResponseSchema,
+  publicLeaderboardTopRowSchema,
+  publicResultItemSchema,
+  publicResultsQuerySchema,
+  publicStatsResponseSchema,
+  publicUpcomingQuerySchema,
+} from './public';
 
 describe('patchMeBodySchema', () => {
   it('requires at least one field, validates nick and wallet', () => {
@@ -102,4 +112,83 @@ describe('logoUrlSchema', () => {
     'ftp://x/a.png',
     '',
   ])('отклоняет %j', (v) => expect(logoUrlSchema.safeParse(v).success).toBe(false));
+});
+
+describe('public home schemas (API_CONTRACT §4.1)', () => {
+  const match = {
+    id: 'm1',
+    sport: 'FOOTBALL',
+    status: 'FINISHED',
+    startsAt: '2027-03-09T18:00:00.000Z',
+    league: 'Seed League',
+    competition: null,
+    stage: null,
+    venue: null,
+    home: 'A',
+    away: 'B',
+    homeLogoUrl: null,
+    awayLogoUrl: null,
+    homeScore: 2,
+    awayScore: 0,
+    winner: 'HOME',
+    tournament: { id: 't1', slug: 'seed', name: 'Seed' },
+    round: { id: 'r1', index: 1, lockAt: '2027-03-09T16:00:00.000Z' },
+  };
+
+  it('query: defaults, bounds, unknown params', () => {
+    expect(publicUpcomingQuerySchema.parse({})).toEqual({ limit: 12 });
+    expect(publicResultsQuerySchema.parse({})).toEqual({ limit: 6 });
+    expect(publicResultsQuerySchema.parse({ limit: '24' })).toEqual({ limit: 24 });
+    expect(publicResultsQuerySchema.safeParse({ limit: '25' }).success).toBe(false);
+    expect(publicUpcomingQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
+    expect(publicUpcomingQuerySchema.safeParse({ cursor: 'x' }).success).toBe(false);
+    expect(publicEmptyQuerySchema.safeParse({ foo: '1' }).success).toBe(false);
+  });
+
+  it('match element: no CANCELLED, no extra (non-public) fields', () => {
+    expect(publicHomeMatchSchema.safeParse(match).success).toBe(true);
+    expect(publicHomeMatchSchema.safeParse({ ...match, status: 'CANCELLED' }).success).toBe(false);
+    expect(publicHomeMatchSchema.safeParse({ ...match, provider: 'fake' }).success).toBe(false);
+  });
+
+  it('result item: eliminatedCount nullable until SETTLED', () => {
+    const r = { ...match, playersCount: 2, eliminatedCount: null };
+    expect(publicResultItemSchema.safeParse(r).success).toBe(true);
+    expect(publicResultItemSchema.safeParse({ ...r, status: 'LIVE' }).success).toBe(false);
+  });
+
+  it('leaderboard top: max 3 rows, no userId', () => {
+    const row = {
+      position: 1,
+      publicName: 'SeedAlpha',
+      roundsPassed: 1,
+      correctPicks: 2,
+      exactSkillScores: 0,
+      status: 'ALIVE',
+    };
+    expect(
+      publicLeaderboardTopResponseSchema.safeParse({ tournament: null, items: [] }).success,
+    ).toBe(true);
+    expect(publicLeaderboardTopRowSchema.safeParse({ ...row, userId: 'u1' }).success).toBe(false);
+    expect(
+      publicLeaderboardTopResponseSchema.safeParse({
+        tournament: null,
+        items: [row, row, row, row],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('stats: money strings and asset', () => {
+    const s = {
+      players: 8,
+      alivePlayers: 2,
+      activeTournaments: 3,
+      prizePool: '250.00',
+      prizesPaid: '0.00',
+      asset: 'USDT',
+      featuredTournamentId: null,
+    };
+    expect(publicStatsResponseSchema.safeParse(s).success).toBe(true);
+    expect(publicStatsResponseSchema.safeParse({ ...s, prizePool: '250' }).success).toBe(false);
+  });
 });

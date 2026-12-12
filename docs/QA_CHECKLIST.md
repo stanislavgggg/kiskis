@@ -209,6 +209,21 @@
 - [ ] **Шаги:** в Vitest дважды выполнить bootstrap `DEFAULT_COMPETITIONS` для API-Sports и для fake; между вызовами поставить одному `isTracked = false`. На preview: перезапуск воркера после `untrack` `competitions.ucl`.
 - [ ] **Приёмка:** создано ровно 10 строк API-Sports (8 футбол, 2 баскетбол) с `isTracked = true`; второй вызов ничего не меняет, `isTracked = false` сохраняется; bootstrap не делает запросов к провайдеру. На preview `ucl` остаётся `isTracked = false`.
 
+## Главная v2: публичные данные (GGG-148, `API_CONTRACT.md` §4.1)
+
+### BE-45. Публичные эндпоинты главной после `seed`
+- [ ] **Шаги:** `seed`; **без cookie сессии** вызвать `GET /api/public/matches/upcoming`, `/api/public/matches/results`, `/api/public/next-deadline`, `/api/public/stats`, `/api/public/leaderboard/top`; повторить с сессией игрока (`login-as` `p1`) и админа; `upcoming?limit=1`, `results?limit=25`, `upcoming?cursor=x`, `stats?foo=1`.
+- [ ] **Приёмка:** все пять — 200 без сессии, ответы с сессией игрока и админа **совпадают** с гостевыми; значения — ровно как «Ожидаемые значения сразу после `seed`» в §4.1 (4 матча в `upcoming`, 3 в `results`, `next-deadline` = `tRunR2`, `stats` `8 / 2 / 3 / "250.00" / "0.00"`, топ `tRunning` из 2 строк). `limit=1` — только `r2m1`/`r2m2` с меньшим `id`; `limit=25`, `cursor`, `foo` — 400 `VALIDATION_ERROR`. Каждый ответ проходит Zod-схему `packages/shared` (`public*ResponseSchema`); ни в одном теле нет ключей `email`, `walletAddress`, `lastIp`, `deviceHash`, `userId`, `name`, `image`, `provider`, `externalId`, `overriddenBy` и данных турнира `tDraft`.
+
+### BE-46. Результаты: число игроков и выбывших на матче
+- [ ] **Шаги:** `seed`; `login-as` `p1` → `PUT /api/rounds/:tRunR2/predictions` `r2m1 HOME`, `r2m2 HOME`; `login-as` `p2` → `r2m1 HOME`, `r2m2 AWAY`; сдвинуть `Clock` на `+2h30m` (`shiftSeconds: 9000`, раунд `LOCKED`); simulator `matches/:r2m1/result` `FINISHED HOME 1-0` → `GET /api/public/matches/results`; затем `r2m2` `FINISHED HOME 2-1`, `rounds/:tRunR2/settle` → снова `results`, `stats`, `next-deadline`, `leaderboard/top`.
+- [ ] **Приёмка:** после результата `r2m1` (раунд `LOCKED`) — `r2m1` первый в `results`, `playersCount = 2`, `eliminatedCount = null`. После расчёта: `r2m2` — `playersCount = 2`, `eliminatedCount = 1` (`p2`); `r2m1` — `playersCount = 2`, `eliminatedCount = 0`; `p1` — `WINNER`, `tRunning` — `FINISHED`. `stats`: `alivePlayers = 0`, `activeTournaments = 2`, `prizePool = "200.00"`, `featuredTournamentId` = `tOpenBasket`; `next-deadline` = `tBasketR1` (`lockAt = исходное now+4h`); `leaderboard/top` — турнир `tOpenBasket`, `items = []`. Данные обновились **сразу** (эндпоинты симулятора чистят кеш). В `results` матч `tFinR1` — `eliminatedCount = 0` (`p7`/`p8` ошиблись, но они `WINNER`, правило `A = 0`).
+- [ ] **Unit (Vitest):** `eliminatedCount` — нет прогноза / неверный / верный, участие с ошибками в двух матчах учитывается в обоих, `BAN` не считается, проигравший тайбрейк с верным прогнозом не считается, `A = 0` → 0, раунд не `SETTLED` → `null`; выбор витринного турнира (3 ветки + `null`).
+
+### BE-47. Кеш и серверное время публичных эндпоинтов
+- [ ] **Шаги:** `seed`; дважды подряд `GET /api/public/next-deadline` и `/api/public/stats`; админом `PATCH /api/admin/tournaments/:tOpen` `prizePool = "150.00"` и сразу `stats`; через 61 с — снова `stats`. Затем `clock` `shiftSeconds: 7201` и сразу `next-deadline`.
+- [ ] **Приёмка:** у всех ответов `Cache-Control: no-store` и свежий `X-Server-Now` (= время симулятора, у повторного ответа — не раньше первого). Сразу после правки админом `prizePool` может быть прежним (`"250.00"`), через 61 с — `"300.00"`. После сдвига на `+2h0m1s` `next-deadline` — уже не `tRunR2` (его `lockAt` прошёл), а `tBasketR1`; отдать раунд с `lockAt <= now` эндпоинт не может ни из кеша, ни без него.
+
 ## Контур 2 — Frontend / E2E QA (Playwright, пользовательские пути)
 
 Каждый сценарий прогоняется на **mobile** и **desktop**, если не указано иное.
@@ -278,6 +293,7 @@
 - [ ] fake-`SportsProvider` и симулятор не регистрируются вне `APP_ENV=staging|preview`.
 - [ ] `isBanned` и `role` проверяются по БД, а не из сессии.
 - [ ] Match Center (GGG-117): сезон — только атрибут (`Competition.currentSeason`, `Match.season`), нет сезонных рейтингов/очков/наград; бюджет квоты и набор соревнований по умолчанию — типизированный конфиг/константы `packages/shared`, не БД и не JSON; все запросы к провайдеру проходят через счётчик квоты; новые Zod-схемы и типы — только в `packages/shared`.
+- [ ] Публичные данные главной (GGG-148, §4.1): эндпоинты `/api/public/*` не требуют сессии и не отдают PII / `User.id` / служебные поля провайдера; турниры `DRAFT` не видны; время — `Clock`; кеш — только серверный (`Cache-Control: no-store`), TTL — константы `PUBLIC_CACHE_TTL_SECONDS` в `packages/shared`; ответы валидируются схемами `packages/shared/src/schemas/public.ts`.
 - [ ] Каждая мутация Match Center пишет `AdminAuditLog` (исключения — `COMPETITION_SYNC` отдельной транзакцией и по записи на матч в `bulk`, контракт §6 «Аудит»); синк и импорт не пишут админ-журнал, а пишут `MatchSyncLog`.
 - [ ] Секретов в репо нет.
 
