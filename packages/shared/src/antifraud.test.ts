@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ANTIFRAUD_CONFIG,
   buildClusters,
+  clientIpForSignal,
   isPayoutOnHold,
   normalizeWallet,
   shouldAutoHold,
@@ -92,6 +93,7 @@ describe('удержание выплаты', () => {
     expect(ERROR_HTTP_STATUS.POINTS_BALANCE_NEGATIVE).toBe(422);
     expect(ERROR_HTTP_STATUS.SEASON_NOT_ENDED).toBe(409);
     expect(ERROR_HTTP_STATUS.SEASON_ALREADY_FINALIZED).toBe(409);
+    expect(ERROR_HTTP_STATUS.IDEMPOTENCY_CONFLICT).toBe(409);
     expect(adminPayoutHoldBodySchema.safeParse({ note: 'ok' }).success).toBe(false);
     expect(() =>
       parseAuditMeta('PAYOUT_HOLD', { note: 'shared wallet', walletAddress: '0x1' }),
@@ -99,5 +101,28 @@ describe('удержание выплаты', () => {
     expect(
       parseAuditMeta('PAYOUT_HOLD_RELEASE', { note: 'verified', reason: 'CLUSTER' }),
     ).toBeTruthy();
+  });
+});
+
+describe('clientIpForSignal — fail-closed (ревью GGG-176)', () => {
+  const base = { forwardedFor: 'evil, 198.51.100.7', simClientIp: '203.0.113.9', trustedHops: 1 };
+  it('production / development / не задан: x-sim-client-ip игнорируется, берётся правый доверенный хоп', () => {
+    for (const appEnv of ['production', 'development', undefined, '', 'Staging'])
+      expect(clientIpForSignal({ ...base, appEnv })).toBe('198.51.100.7');
+  });
+  it('staging / preview: только x-sim-client-ip; без него — нет сигнала', () => {
+    expect(clientIpForSignal({ ...base, appEnv: 'staging' })).toBe('203.0.113.9');
+    expect(clientIpForSignal({ ...base, appEnv: 'preview', simClientIp: null })).toBeNull();
+    expect(clientIpForSignal({ ...base, appEnv: 'preview', simClientIp: 'not-an-ip' })).toBeNull();
+  });
+  it('число доверенных хопов, отсутствие заголовка', () => {
+    const env = { appEnv: 'production', simClientIp: null };
+    expect(clientIpForSignal({ ...env, forwardedFor: 'a, 1.1.1.1, 2.2.2.2', trustedHops: 2 })).toBe(
+      '1.1.1.1',
+    );
+    expect(clientIpForSignal({ ...env, forwardedFor: '2.2.2.2', trustedHops: 2 })).toBeNull();
+    expect(clientIpForSignal({ ...env, forwardedFor: null, trustedHops: 1 })).toBeNull();
+    expect(clientIpForSignal({ ...env, forwardedFor: '2.2.2.2', trustedHops: 0 })).toBeNull();
+    expect(clientIpForSignal({ ...env, forwardedFor: 'evil, garbage', trustedHops: 1 })).toBeNull();
   });
 });

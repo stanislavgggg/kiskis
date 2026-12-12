@@ -228,6 +228,12 @@ export function tournamentWinTargets(
   }));
 }
 
+/**
+ * Ключ advisory-lock «журнал ↔ итоги сезона» (API_CONTRACT §8 «Очки»): писатели журнала берут его shared
+ * до чтения Clock.now(), finalize — эксклюзивно. Постоянная int8 для pg_advisory_xact_lock[_shared].
+ */
+export const LEDGER_SEASON_LOCK_KEY = 1_650_165n;
+
 // ---- Сезоны (SPEC §12.3): календарный месяц UTC по Clock, id "YYYY-MM" ----
 export const SEASON_ID_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const seasonIdSchema = z.string().regex(SEASON_ID_REGEX);

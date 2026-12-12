@@ -363,7 +363,8 @@ model Payout {
   paidAt        DateTime?
 
   // GGG-165 (SPEC §12.5): удержание. На удержании = heldAt != null && holdReleasedAt == null.
-  // Отметить PAID выплату на удержании нельзя (409 PAYOUT_ON_HOLD). Автоматических банов нет.
+  // Отметить PAID выплату на удержании нельзя (409 PAYOUT_ON_HOLD; CHECK Payout_paid_not_on_hold_check в миграции).
+  // Автоматических банов нет.
   heldAt           DateTime? // Clock.now() постановки на удержание (система или админ)
   holdReason       PayoutHoldReason?
   holdNote         String? // причина ручного удержания / снятия (текст админа, до 500)
@@ -381,7 +382,9 @@ model Payout {
 
 // ---- GGG-165 (Phase 2, GGG-51; SPEC §12): экономика очков и антифрод ----
 
-// Журнал очков: только дополняется (без UPDATE/DELETE; удаляет его только seed симулятора).
+// Журнал очков: только дополняется. В БД — триггеры append-only (UPDATE/DELETE/TRUNCATE → ошибка LP001; исключение —
+// seed симулятора с SET LOCAL kiskis.ledger_maintenance = 'on'), CHECK-и формы записи и запрет вставки в подведённый
+// сезон (LP002) — см. миграцию 20261214000000_points_economy_ggg165.
 // Баланс = SUM(amount) по userId; очки сезона = SUM(amount) по (userId, seasonId).
 // Идемпотентность (SPEC §12.1): начисление — «слот» awardKey с целевой суммой из POINTS_RULES; запись
 // добавляется только если текущая сумма слота ≠ целевой (delta), idempotencyKey = "<awardKey>#<n>",

@@ -37,10 +37,37 @@ export const ANTIFRAUD_CONFIG: AntifraudConfig = antifraudConfigSchema.parse({
 export const DEVICE_ID_HEADER = 'x-device-id';
 export const deviceIdSchema = z.string().trim().min(8).max(128);
 /**
- * Только APP_ENV=staging|preview: IP для сигнала антифрода берётся из этого заголовка (QA задаёт IP явно,
- * все сессии QA идут с одного адреса). В production игнорируется. API_CONTRACT «Общие правила».
+ * Только при явном APP_ENV=staging|preview: IP для сигнала антифрода берётся из этого заголовка (QA задаёт IP
+ * явно — все сессии QA идут с одного адреса). При любом другом APP_ENV (в т.ч. не заданном) — игнорируется.
  */
 export const SIM_CLIENT_IP_HEADER = 'x-sim-client-ip';
+
+const IP_RE = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]{2,39})$/;
+
+/**
+ * IP клиента для сигнала `IP` (API_CONTRACT «Общие правила», SPEC §12.5). Fail-closed:
+ * - `appEnv` строго `staging` | `preview` → только `x-sim-client-ip` (нет / невалиден → `null`), `x-forwarded-for` не читается;
+ * - иначе (`production`, `development`, `undefined`) `x-sim-client-ip` игнорируется; IP = элемент `[len − trustedHops]`
+ *   списка `x-forwarded-for` (правые `trustedHops` элементов дописали доверенные прокси; всё левее прислал клиент).
+ *   Нет заголовка, элементов меньше `trustedHops`, `trustedHops = 0` или значение не IP → `null` (сигнал не пишется;
+ *   адрес сокета и левые элементы не используются).
+ */
+export function clientIpForSignal(input: {
+  appEnv: string | undefined;
+  forwardedFor: string | null | undefined;
+  simClientIp: string | null | undefined;
+  trustedHops: number;
+}): string | null {
+  const valid = (v: string | null | undefined) => {
+    const t = v?.trim();
+    return t && IP_RE.test(t) ? t : null;
+  };
+  if (input.appEnv === 'staging' || input.appEnv === 'preview') return valid(input.simClientIp);
+  if (!input.forwardedFor || input.trustedHops < 1) return null;
+  const parts = input.forwardedFor.split(',').map((s) => s.trim());
+  if (parts.length < input.trustedHops) return null;
+  return valid(parts[parts.length - input.trustedHops]);
+}
 
 /** Нормализация кошелька для сравнения: EVM (0x…) — lower-case, остальные (TRON) — как есть. */
 export function normalizeWallet(address: string): string {

@@ -9,6 +9,11 @@ export const configSchema = z.object({
   REDIS_URL: z.string().min(1),
   /** Ключ API-Sports (только env, в репо не хранится). Не нужен на staging/preview (fake-провайдер). */
   API_SPORTS_KEY: z.string().min(1).optional(),
+  /**
+   * GGG-165 (SPEC §12.5): сколько доверенных прокси добавляют адрес в `x-forwarded-for` (Railway — 1).
+   * IP клиента для сигнала антифрода = элемент `[len − hops]` списка; 0 — заголовку не доверяем (IP-сигнала нет).
+   */
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 });
 
 export type Config = z.infer<typeof configSchema>;

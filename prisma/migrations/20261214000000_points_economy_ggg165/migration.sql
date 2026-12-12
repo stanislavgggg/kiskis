@@ -155,3 +155,64 @@ ALTER TABLE "PointLedgerEntry" ADD CONSTRAINT "PointLedgerEntry_amount_nonzero_c
 -- Сезон — календарный месяц UTC "YYYY-MM".
 ALTER TABLE "PointLedgerEntry" ADD CONSTRAINT "PointLedgerEntry_seasonId_format_check" CHECK ("seasonId" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
 ALTER TABLE "Season" ADD CONSTRAINT "Season_id_format_check" CHECK ("id" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
+
+-- ---- Ревью GGG-176: инварианты удержания выплаты (SPEC §12.5) ----
+-- Выплата на удержании не может быть PAID — даже в гонке mark-paid с hold / payout-hold-scan.
+ALTER TABLE "Payout" ADD CONSTRAINT "Payout_paid_not_on_hold_check" CHECK (
+  NOT ("status" = 'PAID' AND "heldAt" IS NOT NULL AND "holdReleasedAt" IS NULL)
+);
+-- Снять можно только поставленное удержание; у удержания всегда есть причина.
+ALTER TABLE "Payout" ADD CONSTRAINT "Payout_hold_consistency_check" CHECK (
+  ("holdReleasedAt" IS NULL OR "heldAt" IS NOT NULL)
+  AND (("heldAt" IS NULL) = ("holdReason" IS NULL))
+  AND (("holdReleasedAt" IS NULL) = ("holdReleasedById" IS NULL))
+);
+
+-- ---- Ревью GGG-176: инварианты записей журнала (SPEC §12.1) ----
+ALTER TABLE "PointLedgerEntry" ADD CONSTRAINT "PointLedgerEntry_source_shape_check" CHECK (
+  (
+    "reason" = 'ADMIN_ADJUSTMENT' AND "sourceType" = 'ADMIN'
+    AND "actorId" IS NOT NULL AND "note" IS NOT NULL AND "subjectId" IS NULL
+  ) OR (
+    "reason" IN ('ROUND_SURVIVED', 'EXACT_SKILL_SCORE') AND "sourceType" = 'ROUND'
+    AND "subjectId" IS NOT NULL AND "actorId" IS NULL AND "note" IS NULL
+  ) OR (
+    "reason" = 'TOURNAMENT_WIN' AND "sourceType" = 'TOURNAMENT'
+    AND "subjectId" IS NOT NULL AND "actorId" IS NULL AND "note" IS NULL
+  )
+);
+-- idempotencyKey = "<awardKey>#<n>", n ≥ 1.
+ALTER TABLE "PointLedgerEntry" ADD CONSTRAINT "PointLedgerEntry_idempotency_key_check" CHECK (
+  left("idempotencyKey", length("awardKey") + 1) = "awardKey" || '#'
+  AND substr("idempotencyKey", length("awardKey") + 2) ~ '^[1-9][0-9]*$'
+);
+
+-- ---- Ревью GGG-176: append-only журнала на уровне БД (SPEC §12.1 п.1) ----
+-- UPDATE / DELETE / TRUNCATE запрещены. Единственное исключение — seed симулятора (только staging/preview):
+-- в своей транзакции выполняет `SET LOCAL kiskis.ledger_maintenance = 'on'` (API_CONTRACT §7).
+CREATE FUNCTION "point_ledger_append_only"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF coalesce(current_setting('kiskis.ledger_maintenance', true), '') = 'on' THEN
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NULL END;
+  END IF;
+  RAISE EXCEPTION 'PointLedgerEntry is append-only (% forbidden)', TG_OP USING ERRCODE = 'LP001';
+END;
+$$;
+CREATE TRIGGER "PointLedgerEntry_no_update_delete" BEFORE UPDATE OR DELETE ON "PointLedgerEntry"
+  FOR EACH ROW EXECUTE FUNCTION "point_ledger_append_only"();
+CREATE TRIGGER "PointLedgerEntry_no_truncate" BEFORE TRUNCATE ON "PointLedgerEntry"
+  FOR EACH STATEMENT EXECUTE FUNCTION "point_ledger_append_only"();
+
+-- ---- Ревью GGG-176: подведённый сезон не меняется (SPEC §12.1 п.3, §12.4) ----
+-- Запись в сезон, по которому уже есть строка Season (итоги подведены), отклоняется; транзакция-писатель
+-- повторяется с новым Clock.now() (попадёт в текущий сезон). Вместе с advisory-lock (API_CONTRACT §8 «Очки»).
+CREATE FUNCTION "point_ledger_season_open"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "Season" WHERE "id" = NEW."seasonId") THEN
+    RAISE EXCEPTION 'Season % is finalized', NEW."seasonId" USING ERRCODE = 'LP002';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER "PointLedgerEntry_season_open" BEFORE INSERT ON "PointLedgerEntry"
+  FOR EACH ROW EXECUTE FUNCTION "point_ledger_season_open"();
