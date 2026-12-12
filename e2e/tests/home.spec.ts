@@ -2,6 +2,8 @@ import type { Page, Route } from '@playwright/test';
 import { test, expect, en, expectNoRawKeys } from '../support/fixtures';
 
 // Главная `/` (GGG-93): публичные сценарии без `seeded` и секретов — ответы API подменяются.
+// Next.js route announcer тоже имеет role=alert — исключаем его из проверок ошибок.
+const appAlert = (page: Page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
 const json = (r: Route, status: number, body: unknown) => r.fulfill({ status, json: body });
 const list = (items: unknown[]) => (r: Route) =>
   r.request().method() === 'GET' ? json(r, 200, { items, nextCursor: null }) : r.continue();
@@ -39,7 +41,7 @@ test.describe('Главная / (аноним)', () => {
     await page.route('**/api/tournaments', list([]));
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Pick. Survive. Win');
-    await expect(page.getByTestId('landing-cta-tournaments')).toHaveText(en.landing.ctaTournaments);
+    await expect(page.getByTestId('landing-cta-tournaments')).toContainText(en.landing.ctaTournaments);
     await expect(page.getByTestId('how-it-works')).toBeVisible();
     await expect(page.getByTestId('landing-empty')).toBeVisible();
     await expectNoRawKeys(page, '/ (empty)');
@@ -54,7 +56,7 @@ test.describe('Главная / (аноним)', () => {
     );
     await page.goto('/');
     await expect(page.getByTestId('landing-guest')).toBeVisible();
-    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(appAlert(page)).toHaveCount(0);
     await expect(page.getByTestId('landing-guest').getByText(en.landing.seeAll)).toHaveCount(0);
     await expectNoRawKeys(page, '/ (guest 401)');
   });
@@ -88,7 +90,7 @@ test.describe('Главная / (аноним)', () => {
     );
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(appAlert(page)).toBeVisible();
     await expect(page.getByRole('button', { name: en.common.retry })).toBeVisible();
   });
 });

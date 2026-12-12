@@ -89,7 +89,7 @@ jobs:
         if: always() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-${{ github.event.deployment.environment || 'manual' }}
+          name: playwright-${{ github.event_name == 'workflow_dispatch' && 'manual' || 'staging' }}-${{ github.run_id }}
           path: |
             e2e/test-results/**/*.png
             e2e/test-results/**/trace.zip
