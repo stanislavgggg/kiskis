@@ -3,6 +3,8 @@ import {
   arePicksOpen,
   arePicksRevealed,
   computeHoldReason,
+  computeMyMatchOutcome,
+  computeMyRoundResult,
   computeRoundPhase,
   gridMatchSchema,
   roundPicksResponseSchema,
@@ -203,5 +205,143 @@ describe('коды и аудит GGG-164', () => {
     expect(() =>
       parseAuditMeta('TOURNAMENT_STATUS', { from: 'DRAFT', to: 'OPEN', via: 'other' }),
     ).toThrow();
+  });
+});
+
+describe('computeMyRoundResult (SPEC §11.2 п.5)', () => {
+  const e = (
+    status: 'ALIVE' | 'ELIMINATED' | 'WINNER',
+    eliminatedInRound: number | null = null,
+    eliminationReason: 'ROUND' | 'BAN' | null = null,
+  ) => ({ status, eliminatedInRound, eliminationReason });
+  const r = (index: number, status: 'PENDING' | 'LOCKED' | 'SETTLED') => ({ index, status });
+  it('ALIVE: SURVIVED у SETTLED, PENDING у прочих', () => {
+    expect(
+      computeMyRoundResult({ entry: e('ALIVE'), round: r(1, 'SETTLED'), lastSettledIndex: 1 }),
+    ).toBe('SURVIVED');
+    expect(
+      computeMyRoundResult({ entry: e('ALIVE'), round: r(2, 'LOCKED'), lastSettledIndex: 1 }),
+    ).toBe('PENDING');
+  });
+  it('ELIMINATED: раньше — OUT, в раунде — ELIMINATED/BANNED, позже — SURVIVED', () => {
+    expect(
+      computeMyRoundResult({
+        entry: e('ELIMINATED', 1, 'ROUND'),
+        round: r(2, 'PENDING'),
+        lastSettledIndex: 1,
+      }),
+    ).toBe('OUT');
+    expect(
+      computeMyRoundResult({
+        entry: e('ELIMINATED', 2, 'ROUND'),
+        round: r(2, 'SETTLED'),
+        lastSettledIndex: 2,
+      }),
+    ).toBe('ELIMINATED');
+    expect(
+      computeMyRoundResult({
+        entry: e('ELIMINATED', 2, 'BAN'),
+        round: r(2, 'PENDING'),
+        lastSettledIndex: 1,
+      }),
+    ).toBe('BANNED');
+    expect(
+      computeMyRoundResult({
+        entry: e('ELIMINATED', 2, 'ROUND'),
+        round: r(1, 'SETTLED'),
+        lastSettledIndex: 2,
+      }),
+    ).toBe('SURVIVED');
+    expect(
+      computeMyRoundResult({
+        entry: e('ELIMINATED', null, 'BAN'),
+        round: r(1, 'SETTLED'),
+        lastSettledIndex: 1,
+      }),
+    ).toBe('OUT');
+  });
+  it('WINNER: WON в последнем SETTLED, SURVIVED в прочих SETTLED, OUT в не рассчитанных', () => {
+    expect(
+      computeMyRoundResult({ entry: e('WINNER'), round: r(2, 'SETTLED'), lastSettledIndex: 2 }),
+    ).toBe('WON');
+    expect(
+      computeMyRoundResult({ entry: e('WINNER'), round: r(1, 'SETTLED'), lastSettledIndex: 2 }),
+    ).toBe('SURVIVED');
+    expect(
+      computeMyRoundResult({ entry: e('WINNER'), round: r(3, 'PENDING'), lastSettledIndex: 2 }),
+    ).toBe('OUT');
+  });
+});
+
+describe('computeMyMatchOutcome (SPEC §11.2 п.4)', () => {
+  const m = (
+    status: 'SCHEDULED' | 'LIVE' | 'FINISHED' | 'CANCELLED',
+    winner: 'HOME' | 'DRAW' | 'AWAY' | null = null,
+  ) => ({ status, winner });
+  it('ветки исхода', () => {
+    expect(
+      computeMyMatchOutcome({
+        roundResult: 'OUT',
+        picksOpen: false,
+        match: m('FINISHED', 'HOME'),
+        pick: 'HOME',
+      }),
+    ).toBe('NOT_IN_PLAY');
+    expect(
+      computeMyMatchOutcome({
+        roundResult: 'PENDING',
+        picksOpen: false,
+        match: m('CANCELLED'),
+        pick: null,
+      }),
+    ).toBe('VOID');
+    expect(
+      computeMyMatchOutcome({
+        roundResult: 'SURVIVED',
+        picksOpen: false,
+        match: m('FINISHED', 'DRAW'),
+        pick: 'DRAW',
+      }),
+    ).toBe('CORRECT');
+    expect(
+      computeMyMatchOutcome({
+        roundResult: 'ELIMINATED',
+        picksOpen: false,
+        match: m('FINISHED', 'DRAW'),
+        pick: 'HOME',
+      }),
+    ).toBe('WRONG');
+    expect(
+      computeMyMatchOutcome({
+        roundResult: 'PENDING',
+        picksOpen: false,
+        match: m('LIVE'),
+        pick: 'HOME',
+      }),
+    ).toBe('PENDING');
+    expect(
+      computeMyMatchOutcome({
+        roundResult: 'PENDING',
+        picksOpen: true,
+        match: m('SCHEDULED'),
+        pick: null,
+      }),
+    ).toBe('OPEN');
+    expect(
+      computeMyMatchOutcome({
+        roundResult: 'ELIMINATED',
+        picksOpen: false,
+        match: m('FINISHED', 'HOME'),
+        pick: null,
+      }),
+    ).toBe('MISSED');
+    expect(
+      computeMyMatchOutcome({
+        roundResult: 'BANNED',
+        picksOpen: false,
+        match: m('SCHEDULED'),
+        pick: null,
+      }),
+    ).toBe('NOT_IN_PLAY');
   });
 });

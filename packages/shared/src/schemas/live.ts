@@ -121,6 +121,61 @@ export function computeHoldReason(
     : 'MATCH_MOVED';
 }
 
+export interface MyRoundResultInput {
+  entry: {
+    status: z.infer<typeof entryStatusSchema>;
+    eliminatedInRound: number | null;
+    eliminationReason: z.infer<typeof eliminationReasonSchema> | null;
+  };
+  round: { index: number; status: z.infer<typeof roundStatusSchema> };
+  /** index последнего SETTLED-раунда турнира; null — таких нет. */
+  lastSettledIndex: number | null;
+}
+
+/** Мой итог раунда (SPEC §11.2 п.5, API_CONTRACT §2.1 «my»). */
+export function computeMyRoundResult({
+  entry,
+  round,
+  lastSettledIndex,
+}: MyRoundResultInput): MyRoundResult {
+  const settled = round.status === 'SETTLED';
+  if (entry.status === 'ELIMINATED') {
+    if (entry.eliminatedInRound === null || entry.eliminatedInRound < round.index) return 'OUT';
+    if (entry.eliminatedInRound === round.index) {
+      return entry.eliminationReason === 'BAN' ? 'BANNED' : 'ELIMINATED';
+    }
+  }
+  if (entry.status === 'WINNER') {
+    if (!settled) return 'OUT';
+    return round.index === lastSettledIndex ? 'WON' : 'SURVIVED';
+  }
+  return settled ? 'SURVIVED' : 'PENDING';
+}
+
+export interface MyMatchOutcomeInput {
+  roundResult: MyRoundResult;
+  picksOpen: boolean;
+  match: { status: z.infer<typeof matchStatusSchema>; winner: z.infer<typeof pickSchema> | null };
+  pick: z.infer<typeof pickSchema> | null;
+}
+
+/** Мой исход по матчу (SPEC §11.2 п.4). Живой счёт исход не решает — только FINISHED. */
+export function computeMyMatchOutcome({
+  roundResult,
+  picksOpen,
+  match,
+  pick,
+}: MyMatchOutcomeInput): MyMatchOutcome {
+  if (roundResult === 'OUT') return 'NOT_IN_PLAY';
+  if (match.status === 'CANCELLED') return 'VOID';
+  if (pick !== null) {
+    if (match.status !== 'FINISHED') return 'PENDING';
+    return pick === match.winner ? 'CORRECT' : 'WRONG';
+  }
+  if (picksOpen) return 'OPEN';
+  return roundResult === 'BANNED' ? 'NOT_IN_PLAY' : 'MISSED';
+}
+
 // ---------- Игрок: сетка турнира GET /api/tournaments/:id/grid ----------
 export const gridCompetitionSchema = z.object({
   id: z.string(),
