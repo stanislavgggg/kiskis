@@ -13,6 +13,7 @@ import {
 } from '@kiskis/shared';
 import { getDeps } from '../deps';
 import { attachRegistration, TRACKING_COOKIE_CODE } from '../services/tracking';
+import { isSignInAllowed } from './google-link';
 import { findOrCreateTelegramUser } from './telegram-user';
 
 async function trackingCodeFromCookie(): Promise<string | null> {
@@ -41,8 +42,14 @@ function buildConfig(): NextAuthConfig {
     );
   }
   if (enabled.google) {
-    // allowDangerousEmailAccountLinking не включаем: автосвязывание по email выключено (дефолт).
-    providers.push(Google({ clientId: env.AUTH_GOOGLE_ID, clientSecret: env.AUTH_GOOGLE_SECRET }));
+    // Автосвязывание по email — только для Google и только с email_verified (см. isSignInAllowed в signIn-callback).
+    providers.push(
+      Google({
+        clientId: env.AUTH_GOOGLE_ID,
+        clientSecret: env.AUTH_GOOGLE_SECRET,
+        allowDangerousEmailAccountLinking: true,
+      }),
+    );
   }
   if (enabled.telegram) {
     providers.push(
@@ -77,6 +84,7 @@ function buildConfig(): NextAuthConfig {
       },
     },
     callbacks: {
+      signIn: async ({ account, profile }) => isSignInAllowed({ account, profile }),
       // В токене — только userId (sub); role/isBanned читаются из БД на каждом запросе.
       jwt: async ({ token, user }) => {
         if (user?.id) token.sub = user.id;
