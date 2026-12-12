@@ -88,6 +88,6 @@ function formatIssues(e: ZodError): string {
   return e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
 }
 
-export function json<T>(body: T, status = 200): Response {
-  return Response.json(body, { status });
+export function json<T>(body: T, status = 200, headers?: Record<string, string>): Response {
+  return Response.json(body, { status, ...(headers ? { headers } : {}) });
 }
