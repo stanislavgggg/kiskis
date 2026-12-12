@@ -2,57 +2,63 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Тёмная тема — по умолчанию; .light — опциональная светлая. Значения: docs/design/tokens.json */
+/* Тёмная тема — по умолчанию; .light — опциональная светлая. Значения: docs/design/tokens.json (GGG-84: фон #07080A, один акцент lime #C8F53B) */
 @layer base {
   :root {
-    --background: 210 17% 7%;
+    --background: 220 18% 3%;
     --foreground: 216 24% 96%;
-    --card: 216 14% 10%;
+    --card: 223 17% 8%;
     --card-foreground: 216 24% 96%;
-    --popover: 216 14% 10%;
+    --popover: 222 19% 11%;
     --popover-foreground: 216 24% 96%;
-    --primary: 76 87% 59%;
-    --primary-foreground: 210 17% 7%;
-    --secondary: 214 14% 14%;
+    --primary: 75 90% 60%;
+    --primary-foreground: 216 22% 5%;
+    --secondary: 222 19% 11%;
     --secondary-foreground: 216 24% 96%;
-    --muted: 214 14% 14%;
-    --muted-foreground: 215 11% 65%;
-    --accent: 214 14% 17%;
+    --muted: 222 19% 11%;
+    --muted-foreground: 214 12% 65%;
+    --dim: 215 11% 45%;
+    --accent: 220 18% 13%;
     --accent-foreground: 216 24% 96%;
-    --destructive: 0 90% 71%;
-    --destructive-foreground: 210 17% 7%;
+    --gold: 39 72% 65%;
+    --destructive: 354 100% 65%;
+    --destructive-foreground: 216 22% 5%;
     --success: 158 64% 52%;
     --warning: 43 96% 56%;
     --info: 213 94% 68%;
-    --border: 215 14% 20%;
-    --input: 215 10% 45%;
-    --ring: 76 87% 59%;
+    --line: rgb(255 255 255 / 0.07);
+    --line-strong: rgb(255 255 255 / 0.12);
+    --input: 215 11% 45%;
+    --ring: 75 90% 60%;
     --radius: 0.75rem;
   }
   .light {
     --background: 0 0% 100%;
-    --foreground: 210 17% 7%;
+    --foreground: 216 22% 5%;
     --card: 216 24% 98%;
-    --card-foreground: 210 17% 7%;
+    --card-foreground: 216 22% 5%;
     --popover: 0 0% 100%;
-    --popover-foreground: 210 17% 7%;
+    --popover-foreground: 216 22% 5%;
     --secondary: 216 20% 94%;
-    --secondary-foreground: 210 17% 7%;
+    --secondary-foreground: 216 22% 5%;
     --muted: 216 20% 94%;
     --muted-foreground: 215 11% 38%;
+    --dim: 215 10% 46%;
     --accent: 216 20% 90%;
-    --accent-foreground: 210 17% 7%;
-    --destructive: 0 72% 45%;
+    --accent-foreground: 216 22% 5%;
+    --gold: 36 80% 30%;
+    --destructive: 354 80% 42%;
     --destructive-foreground: 0 0% 100%;
-    --success: 160 84% 30%;
-    --warning: 32 95% 38%;
-    --info: 217 91% 45%;
-    --border: 214 14% 85%;
+    --success: 160 84% 26%;
+    --warning: 32 95% 34%;
+    --info: 217 91% 42%;
+    --line: rgb(0 0 0 / 0.09);
+    --line-strong: rgb(0 0 0 / 0.16);
     --input: 215 10% 50%;
-    --ring: 76 60% 35%;
+    --ring: 76 60% 30%;
   }
   * {
-    @apply border-border;
+    @apply border-line;
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;

@@ -26,7 +26,8 @@
     "rules": "Rules",
     "profile": "Profile",
     "admin": "Admin",
-    "menu": "Menu"
+    "menu": "Menu",
+    "signIn": "Sign in"
   },
   "status": {
     "alive": "Still in",
@@ -47,7 +48,11 @@
     "multi": "Possible duplicate"
   },
   "legal": {
-    "freeToPlayNotice": "Free to play. No purchases. Prizes are provided by LastPick."
+    "freeToPlayNotice": "Free to play. No purchases. Prizes are provided by LastPick.",
+    "footerNotice": "18+ Free to play. No purchases. Prizes are provided by LastPick.",
+    "footerNav": "Footer",
+    "support": "Support",
+    "telegram": "Telegram"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",

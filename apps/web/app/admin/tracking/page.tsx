@@ -209,9 +209,9 @@ export default function AdminTrackingPage() {
                   {/* /r/:code — публичная часть контракта §5; url приходит с бэкенда */}
                   {l.url}
                 </TableCell>
-                <TableCell className="font-mono tabular-nums">{l.clicks}</TableCell>
-                <TableCell className="font-mono tabular-nums">{l.registrations}</TableCell>
-                <TableCell className="font-mono tabular-nums">{l.qualifiedCount}</TableCell>
+                <TableCell className="tabular-nums">{l.clicks}</TableCell>
+                <TableCell className="tabular-nums">{l.registrations}</TableCell>
+                <TableCell className="tabular-nums">{l.qualifiedCount}</TableCell>
                 <TableCell>
                   <div className="flex gap-1">
                     <Button

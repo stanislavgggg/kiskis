@@ -112,7 +112,7 @@ function Board({ tournamentId }: { tournamentId: string }) {
         <TableBody>
           {rows.map((r) => (
             <TableRow key={r.userId} data-testid="leaderboard-row" data-status={r.status}>
-              <TableCell className="font-mono tabular-nums">{r.position}</TableCell>
+              <TableCell className="tabular-nums">{r.position}</TableCell>
               <TableCell>
                 <div className="flex flex-col gap-1">
                   <span className="font-semibold" data-testid="leaderboard-name">
@@ -131,11 +131,9 @@ function Board({ tournamentId }: { tournamentId: string }) {
                   />
                 </div>
               </TableCell>
-              <TableCell className="text-right font-mono tabular-nums">{r.roundsPassed}</TableCell>
-              <TableCell className="text-right font-mono tabular-nums">{r.correctPicks}</TableCell>
-              <TableCell className="text-right font-mono tabular-nums">
-                {r.exactSkillScores}
-              </TableCell>
+              <TableCell className="text-right tabular-nums">{r.roundsPassed}</TableCell>
+              <TableCell className="text-right tabular-nums">{r.correctPicks}</TableCell>
+              <TableCell className="text-right tabular-nums">{r.exactSkillScores}</TableCell>
             </TableRow>
           ))}
         </TableBody>

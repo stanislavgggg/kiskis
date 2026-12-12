@@ -41,7 +41,7 @@ export function RoundResults({ round, entry }: { round: PublicRound; entry: MyEn
                   <TeamLogo name={m.home} url={m.homeLogoUrl} />
                   <span className="truncate">{m.home}</span>
                 </span>
-                <span className="font-mono tabular-nums" data-testid="result-score">
+                <span className="tabular-nums" data-testid="result-score">
                   {cancelled
                     ? t('cancelled')
                     : m.homeScore !== null && m.awayScore !== null

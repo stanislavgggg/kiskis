@@ -241,7 +241,7 @@ export default function AdminMatchesPage() {
                     <span className="mt-1 block text-xs text-warning">{t('overridden')}</span>
                   ) : null}
                 </TableCell>
-                <TableCell className="font-mono tabular-nums">
+                <TableCell className="tabular-nums">
                   {m.status === 'FINISHED'
                     ? `${m.homeScore ?? '–'}:${m.awayScore ?? '–'} (${m.winner === 'HOME' ? '1' : m.winner === 'AWAY' ? '2' : 'X'})`
                     : '—'}
