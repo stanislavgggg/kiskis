@@ -68,7 +68,9 @@ describe.skipIf(!hasDb)('/api/me', () => {
       ],
       payouts: [
         {
+          kind: 'TOURNAMENT',
           tournamentId: t.id,
+          seasonId: null,
           amount: '50.00',
           asset: 'USDT',
           status: 'PAID',
