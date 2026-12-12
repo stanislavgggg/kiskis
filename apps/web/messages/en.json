@@ -593,5 +593,30 @@
   "sport": {
     "football": "Football",
     "basketball": "Basketball"
+  },
+  "landing": {
+    "titleA": "Pick.",
+    "titleB": "Survive.",
+    "titleC": "Win",
+    "subtitle": "One wrong pick and you're out. Guess right and move on.",
+    "subtitleEm": "How many rounds can you survive?",
+    "ctaHow": "How it works",
+    "ctaTournaments": "Go to tournaments",
+    "liveTitle": "Live tournaments",
+    "playersLabel": "Players",
+    "prizePool": "Prize pool",
+    "players": "{count, plural, one {# player} other {# players}}",
+    "join": "Join",
+    "view": "View",
+    "noTournaments": "No tournaments are running right now.",
+    "guestNote": "Sign in to see which tournaments are live.",
+    "seeAll": "See all tournaments",
+    "howTitle": "How it works",
+    "step1Title": "Choose",
+    "step1Body": "Pick the team you think wins the match.",
+    "step2Title": "Confirm",
+    "step2Body": "Lock it in before the deadline. No take-backs.",
+    "step3Title": "Watch the result",
+    "step3Body": "Right pick — you advance. Wrong pick — you're out."
   }
 }
