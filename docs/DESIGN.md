@@ -1,6 +1,6 @@
 # docs/DESIGN.md — дизайн-система LastPick
 
-Владелец: UI/UX Designer. Источники: `AGENTS.md`, `SPEC.md` §3, §4, §7. Артефакты: `design/tokens.json`, `design/tailwind-preset.ts`, `design/logo-wordmark.svg`, `design/screens/*.md` (Match Center — `design/screens/admin-match-center.md`).
+Владелец: UI/UX Designer. Источники: `AGENTS.md`, `SPEC.md` §3, §4, §7. Артефакты: `design/tokens.json`, `design/tailwind-preset.ts`, `design/logo-wordmark.svg`, `design/screens/*.md` (Match Center — `design/screens/admin-match-center.md`; сетка турнира и live — `design/screens/player-live-grid.md`; мастер турнира и прогресс раундов — `design/screens/admin-tournament-wizard.md`).
 Дизайн не меняет бизнес-логику, API и схему БД. Дизайн, тексты и название — новые, не копируют Išlikimas.
 
 ## 1. Бренд
@@ -126,6 +126,8 @@ success #5BD08A (ALIVE, PAID, LIVE), danger #FF6B66 (ELIMINATED, ошибки), 
 | `admin.tournaments` | `title`, `new`, `edit`, `name`, `slug`, `sport`, `prizePool`, `startAt`, `endAt`, `status`, `rounds`, `addRound`, `roundIndex`, `lockAt`, `matchesInRound`, `maxFiveMatches`, `postpone`, `needsDecision`, `delete`, `deleteOnlyDraft`, `transition`, `emptyTitle` |
 | `admin.matches` | `title`, `import`, `newManual`, `league`, `team1`, `team2`, `startDateTime`, `logo`, `uploadLogo`, `logoRules`, `source`, `sourceApi`, `sourceManual`, `cancel`, `cancelConfirm`, `override`, `overrideWinner`, `homeScore`, `awayScore`, `drawUnavailable`, `overriddenBy`, `unassigned`, `emptyTitle`, `syncNote` |
 | `admin.matchCenter` | Match Center (GGG-119, `screens/admin-match-center.md`): `tabs`, `quota`, `filters`, `view`, `table`, `bulk`, `competitions`, `catalog`, `attention`, `card`, `actions`, `builder`, `errors` |
+| `grid` / `outcome` / `live` / `picksView` / `explain` | Сетка турнира и live (GGG-166, `screens/player-live-grid.md` §7): раунды, фазы, исходы матчей, индикатор «updated N s ago», потеря связи, пики игроков, пояснения перенос/отмена/ничья |
+| `admin.wizard` / `admin.confirm` / `admin.progress` | Мастер турнира, подтверждения опасных действий, прогресс раундов и settlement (GGG-166, `screens/admin-tournament-wizard.md` §4) |
 | `admin.users` | `title`, `email`, `wallet`, `lastIp`, `deviceHash`, `multiAccount`, `multiAccountHint`, `ban`, `unban`, `banConfirm`, `unbanConfirm`, `banned`, `emptyTitle` |
 | `admin.payouts` | `title`, `email`, `wallet`, `amount`, `status`, `markPaid`, `markPaidConfirm`, `alreadyPaid`, `bannedBlock`, `paidAt`, `emptyTitle`, `manualNote` |
 | `admin.tracking` | `title`, `new`, `campaign`, `url`, `copyUrl`, `uniqueClicks`, `registrations`, `qualified`, `qualifiedHint`, `funnel`, `emptyTitle` |
@@ -170,3 +172,23 @@ WCAG 2.1 AA; ToggleGroup — `role=radiogroup` со стрелками; тайм
 | Объём (CTO) | Level/EXP/LP, Achievements, Challenges, колокольчик не реализуются | MVP, AGENTS.md §9 |
 | Выплаты | 100% ручные; UI показывает только статус PENDING/PAID | Решение Owner |
 
+## 13. Аудит по UI-чеклисту: сетка турнира, live, мастер и прогресс (GGG-166)
+Чеклист — gist «LLM UI Smells & How to Avoid Them» (birep), §4 «Quick Checklist» + Smell 1–8. Проверены экраны `screens/player-live-grid.md` (Olympiq) и `screens/admin-tournament-wizard.md` (Command Deck).
+
+| Пункт чеклиста | Игрок: сетка/live | Админ: мастер/прогресс | Результат |
+|---|---|---|---|
+| **Motivation** (градиент/glow/анимация без смысла) | Градиентов, glow, теней, blur нет. Единственные «движения»: вращение иконки при реальном переподключении (процесс в полёте) и 1.5 с плоская подсветка ячейки, в которой данные реально изменились; оба отключаются `prefers-reduced-motion` | То же; подсветка строки — плоская заливка `raised`, рамка-выделение лайм 2 с — только после клика по действию, ведущему к полю | ✅ |
+| **Eyebrows** (uppercase-«брови») | `DataLabel` (uppercase 14/600) — только `sport · status` турнира (реальные данные). Над H1/H2 «бровей» нет; заголовок раунда — обычный H2 | `.th-admin` 12/600 без uppercase; нумерация шагов — обычный текст в StepRail, не декоративные «01 //» | ✅ |
+| **Telemetry** (пульсирующие точки, LIVE/SYNCED на статике) | `Live` — только у матча со `status = LIVE`, иконка статичная, без пульса; «Updated N s ago» — обычный текст (нормальное состояние не бейдж); бейдж-баннер только для исключения (потеря связи) | `Live` — статичная иконка `radio`; «synced HH:MM UTC» — текст topbar, реальное время синка; «Reconnecting/Connection lost» — только при проблеме. Пилюль «Ready!» нет: пустой список блокеров — просто текст «All checks passed.» | ✅ |
+| **Leakage** (тексты про стек/реализацию/состояние сервера) | Нет «SSE», «polling», «worker», «snapshot», кодов `ON_HOLD`/`MATCH_MOVED` в UI; пояснения — про выживание игрока. Fallback SSE→polling молчаливый. Подпись «Score updates every few minutes» — про данные, а не про архитектуру | Тексты блокеров — про действие админа. Слово «worker» остаётся в двух подсказках (`LOCK_PENDING`: «Taking longer than 5 minutes — check the worker») — для админа это нужный операционный термин (SPEC §11.5 п.2, AGENTS.md: воркер закрывает приём); игроку не показывается | ✅ (осознанное исключение для админа) |
+| **Copy voice** | Короткие утверждения «условие → смысл» (§5), без «elevate/unlock/seamless», без «bet/win money»; выбывание — «You’re out after round 3», не «you lost» | Кнопки — глаголы-действия («Publish», «Delete round», «Resync»); диалоги — последствия SPEC §11.4 п.6; нет слоганов | ✅ |
+| **Containers** (карточка в карточке, сетки метрик) | Раунд → строка матча (`GridRow` на линиях), вложенность ячейка → текст; пояснения — строка `info`, не вложенная панель; метрик-плиток нет | Одна KPI-строка в ячейках (не 4 карточки); раунд — аккордеон на линиях; таблица внутри раскрытой строки без рамки-«карточки» | ✅ |
+| **Iconography** | Только Lucide одной толщины (`check, x, ban, clock, calendar-clock, timer, lock, pause-circle, eye-off, radio, refresh-cw, wifi-off, info, hourglass, flag`), иконка = статус/действие; эмодзи нет | Lucide 14–16 (`alert-triangle, check, circle-dot, x-circle, pencil, radio, clock, ban, pause-circle`), эмодзи нет | ✅ |
+| Smell 4 (фиолетовый/aurora) | Один лайм `#C7F849`; success/danger/warning — только в статусах игры | Лайм только у 1 основной кнопки, активного пункта, фокуса | ✅ |
+| Smell 5 (fingernail-карточки) | Бейджи плоские, radius 0, без «язычков» | radius 3–6 px по admin-tokens, выступающих табов нет | ✅ |
+| Smell 7 (инструкции в disabled, слоганы) | Кнопки прогноза не disabled «с инструкцией»: после `lockAt` — кнопка заменяется статусом «Picks closed» | Disabled `Publish` не содержит инструкции в подписи; причина — отдельным текстом «2 problems to fix» с `aria-describedby`. Это сознательно (SPEC §11.4: показать блокеры до публикации), а не инструкция-в-кнопке | ✅ |
+| Smell 8 («tasteful AI»: serif, терракота) | Inter, графит, лайм | Inter, холодный нейтраль | ✅ |
+| Простой текст | Нет технических кодов, имён полей, `holdReason`-констант | Коды контракта показываются переведённым текстом (SPEC §11.4 п.5); сырые коды в UI и `aria` не выводятся | ✅ |
+| Копирование Olympiq/Išlikimas | Тексты и ассеты свои; структура «турнир → раунды → матчи» — из SPEC | Не применимо (админка Command Deck) | ✅ |
+
+**Не-чеклист проверки:** контраст — все новые пары из §2.4 (info/warning/danger/success на bg/surface); цели касания ≥44 px (игрок) / ≥40 px (админ mobile); mobile 360 px проверен по макету (одна колонка, RoundTabs со скроллом); состояния loading/empty/error/offline/deadline-passed/eliminated/banned описаны для каждого экрана.
