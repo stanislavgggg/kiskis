@@ -8,7 +8,7 @@ export default async function Page() {
   return (
     <div className="flex flex-col gap-6" data-testid="leaderboard-page">
       <header className="border-b pb-6">
-        <h1 className="text-4xl font-bold tracking-tight">
+        <h1 className="text-h2 tracking-tight">
           {t('title')}
           <span className="text-primary">.</span>
         </h1>

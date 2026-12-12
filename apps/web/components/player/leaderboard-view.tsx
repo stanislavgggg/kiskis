@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -123,7 +124,7 @@ function Board({ tournamentId, meId }: { tournamentId: string; meId: string | nu
                 className={mine ? 'bg-olive' : undefined}
               >
                 <TableCell
-                  className={`tabular-nums ${r.position <= 3 ? 'text-3xl font-bold text-primary' : ''} ${mine ? 'border-l-2 border-l-primary' : ''}`}
+                  className={`tabular-nums ${r.position <= 3 ? 'text-num-md text-primary' : ''} ${mine ? 'border-l-2 border-l-primary' : ''}`}
                 >
                   {r.position}
                 </TableCell>
@@ -173,6 +174,7 @@ export function LeaderboardView() {
   const list = useApi('/api/tournaments', tournamentListResponseSchema);
   const me = useApi('/api/me', meResponseSchema);
   const meId = me.data?.id ?? null;
+  const isGuest = me.error?.code === 'UNAUTHENTICATED';
   const [selected, setSelected] = useState<string | null>(params.get('t'));
 
   const items = list.data?.items ?? [];
@@ -207,6 +209,17 @@ export function LeaderboardView() {
         </label>
       ) : null}
       {effective ? <Board key={effective} tournamentId={effective} meId={meId} /> : null}
+      {isGuest ? (
+        <p className="text-sm text-muted-foreground" data-testid="leaderboard-guest-hint">
+          {t('guestHint')}{' '}
+          <Link
+            href="/signin?callbackUrl=/leaderboard"
+            className="font-semibold text-primary hover:underline"
+          >
+            {t('guestSignIn')}
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }

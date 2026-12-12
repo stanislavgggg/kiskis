@@ -25,10 +25,7 @@ export function RoundResults({ round, entry }: { round: PublicRound; entry: MyEn
       data-testid="round-result"
       data-round-index={round.index}
     >
-      <h3 className="text-xl font-bold">
-        {tt('roundLabel', { index: round.index })}
-        <span className="text-primary">.</span>
-      </h3>
+      <h3 className="text-xl font-bold">{tt('roundLabel', { index: round.index })}</h3>
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -82,7 +79,10 @@ export function RoundResults({ round, entry }: { round: PublicRound; entry: MyEn
                       {t('pickedWrong')}
                     </span>
                   ) : (
-                    <MinusCircle aria-hidden className="h-4 w-4 text-muted-foreground" />
+                    <>
+                      <MinusCircle aria-hidden className="h-4 w-4 text-muted-foreground" />
+                      <span className="sr-only">{t('noResult')}</span>
+                    </>
                   )}
                 </TableCell>
               </TableRow>
