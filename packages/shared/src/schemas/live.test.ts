@@ -6,6 +6,7 @@ import {
   computeMyMatchOutcome,
   computeMyRoundResult,
   computeRoundPhase,
+  roundBlockersApply,
   gridMatchSchema,
   roundPicksResponseSchema,
   roundPicksRowSchema,
@@ -21,50 +22,139 @@ const lockPast = new Date('2027-03-10T11:00:00.000Z');
 describe('computeRoundPhase (SPEC §11.2 п.3)', () => {
   it('OPEN / CLOSED / ON_HOLD / SETTLED', () => {
     expect(
-      computeRoundPhase({ status: 'PENDING', lockAt: lockFuture, needsAdminDecision: false }, now),
+      computeRoundPhase(
+        {
+          status: 'PENDING',
+          lockAt: lockFuture,
+          needsAdminDecision: false,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe('OPEN');
     // граница: now === lockAt — приём закрыт
     expect(
-      computeRoundPhase({ status: 'PENDING', lockAt: now, needsAdminDecision: false }, now),
+      computeRoundPhase(
+        { status: 'PENDING', lockAt: now, needsAdminDecision: false, tournamentStatus: 'RUNNING' },
+        now,
+      ),
     ).toBe('CLOSED');
     expect(
-      computeRoundPhase({ status: 'PENDING', lockAt: lockPast, needsAdminDecision: false }, now),
+      computeRoundPhase(
+        {
+          status: 'PENDING',
+          lockAt: lockPast,
+          needsAdminDecision: false,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe('CLOSED');
     expect(
-      computeRoundPhase({ status: 'LOCKED', lockAt: lockPast, needsAdminDecision: false }, now),
+      computeRoundPhase(
+        {
+          status: 'LOCKED',
+          lockAt: lockPast,
+          needsAdminDecision: false,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe('CLOSED');
     expect(
-      computeRoundPhase({ status: 'PENDING', lockAt: lockFuture, needsAdminDecision: true }, now),
+      computeRoundPhase(
+        {
+          status: 'PENDING',
+          lockAt: lockFuture,
+          needsAdminDecision: true,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe('ON_HOLD');
     expect(
-      computeRoundPhase({ status: 'LOCKED', lockAt: lockPast, needsAdminDecision: true }, now),
+      computeRoundPhase(
+        {
+          status: 'LOCKED',
+          lockAt: lockPast,
+          needsAdminDecision: true,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe('ON_HOLD');
     expect(
-      computeRoundPhase({ status: 'SETTLED', lockAt: lockPast, needsAdminDecision: false }, now),
+      computeRoundPhase(
+        {
+          status: 'SETTLED',
+          lockAt: lockPast,
+          needsAdminDecision: false,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe('SETTLED');
   });
 
   it('приём: по Clock и статусу, пауза его не закрывает', () => {
     expect(
-      arePicksOpen({ status: 'PENDING', lockAt: lockFuture, needsAdminDecision: true }, now),
+      arePicksOpen(
+        {
+          status: 'PENDING',
+          lockAt: lockFuture,
+          needsAdminDecision: true,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe(true);
-    expect(arePicksOpen({ status: 'PENDING', lockAt: now, needsAdminDecision: false }, now)).toBe(
-      false,
-    );
     expect(
-      arePicksOpen({ status: 'LOCKED', lockAt: lockFuture, needsAdminDecision: false }, now),
+      arePicksOpen(
+        { status: 'PENDING', lockAt: now, needsAdminDecision: false, tournamentStatus: 'RUNNING' },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      arePicksOpen(
+        {
+          status: 'LOCKED',
+          lockAt: lockFuture,
+          needsAdminDecision: false,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe(false);
   });
 
   it('раскрытие пиков: now >= lockAt и не на паузе (перенос в будущее снова скрывает)', () => {
     expect(
-      arePicksRevealed({ status: 'PENDING', lockAt: now, needsAdminDecision: false }, now),
+      arePicksRevealed(
+        { status: 'PENDING', lockAt: now, needsAdminDecision: false, tournamentStatus: 'RUNNING' },
+        now,
+      ),
     ).toBe(true);
     expect(
-      arePicksRevealed({ status: 'PENDING', lockAt: lockFuture, needsAdminDecision: false }, now),
+      arePicksRevealed(
+        {
+          status: 'PENDING',
+          lockAt: lockFuture,
+          needsAdminDecision: false,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe(false);
     expect(
-      arePicksRevealed({ status: 'LOCKED', lockAt: lockPast, needsAdminDecision: true }, now),
+      arePicksRevealed(
+        {
+          status: 'LOCKED',
+          lockAt: lockPast,
+          needsAdminDecision: true,
+          tournamentStatus: 'RUNNING',
+        },
+        now,
+      ),
     ).toBe(false);
   });
 
@@ -343,5 +433,25 @@ describe('computeMyMatchOutcome (SPEC §11.2 п.4)', () => {
         pick: null,
       }),
     ).toBe('NOT_IN_PLAY');
+  });
+});
+
+describe('статус турнира в фазе и блокерах (ревью GGG-175)', () => {
+  const now = new Date('2027-03-10T12:00:00.000Z');
+  const future = new Date('2027-03-11T12:00:00.000Z');
+  const r = { status: 'PENDING' as const, lockAt: future, needsAdminDecision: false };
+  it('FINISHED: не рассчитанный раунд — CLOSED, приём закрыт, пики раскрыты', () => {
+    expect(computeRoundPhase({ ...r, tournamentStatus: 'FINISHED' }, now)).toBe('CLOSED');
+    expect(arePicksOpen({ ...r, tournamentStatus: 'FINISHED' }, now)).toBe(false);
+    expect(arePicksRevealed({ ...r, tournamentStatus: 'FINISHED' }, now)).toBe(true);
+    expect(computeRoundPhase({ ...r, status: 'SETTLED', tournamentStatus: 'FINISHED' }, now)).toBe(
+      'SETTLED',
+    );
+  });
+  it('блокеры раунда — только OPEN/RUNNING', () => {
+    expect(roundBlockersApply('DRAFT')).toBe(false);
+    expect(roundBlockersApply('OPEN')).toBe(true);
+    expect(roundBlockersApply('RUNNING')).toBe(true);
+    expect(roundBlockersApply('FINISHED')).toBe(false);
   });
 });

@@ -41,6 +41,12 @@ export const LIVE_TIMING = {
   maxDeliverySeconds: 5,
 } as const;
 
+/** Лимиты одновременных потоков SSE (API_CONTRACT §2.1 «Поток», п.7); сверх — 429 TOO_MANY_STREAMS. */
+export const LIVE_LIMITS = {
+  maxStreamsPerIp: 5,
+  maxStreamsPerProcess: 2000,
+} as const;
+
 /** Каналы Redis pub/sub (API_CONTRACT §8 «Live-публикация»). */
 export const LIVE_CHANNEL_PREFIX = 'live:tournament:';
 export const LIVE_CHANNEL_ALL = 'live:all';
@@ -90,24 +96,39 @@ export interface RoundPhaseInput {
   status: z.infer<typeof roundStatusSchema>;
   lockAt: Date;
   needsAdminDecision: boolean;
+  /** Статус турнира раунда: у FINISHED не рассчитанный раунд — CLOSED, приём закрыт (SPEC §11.2 п.3). */
+  tournamentStatus: z.infer<typeof tournamentStatusSchema>;
 }
 
 /** Фаза раунда по `Clock.now()` (SPEC §11.2 п.3). */
 export function computeRoundPhase(r: RoundPhaseInput, now: Date): RoundPhase {
   if (r.status === 'SETTLED') return 'SETTLED';
+  if (r.tournamentStatus === 'FINISHED') return 'CLOSED';
   if (r.needsAdminDecision) return 'ON_HOLD';
   if (r.status === 'PENDING' && now.getTime() < r.lockAt.getTime()) return 'OPEN';
   return 'CLOSED';
 }
 
-/** Приём прогнозов открыт (правило §3 п.2 контракта; пауза его не закрывает). */
+/** Приём прогнозов открыт (правило §3 п.2 контракта; пауза его не закрывает; у FINISHED — закрыт). */
 export function arePicksOpen(r: RoundPhaseInput, now: Date): boolean {
+  if (r.tournamentStatus === 'FINISHED') return false;
   return r.status === 'PENDING' && now.getTime() < r.lockAt.getTime();
 }
 
-/** Пики других игроков раскрыты: `now >= lockAt` и раунд не на паузе (SPEC §11.2 п.7). */
+/**
+ * Пики других игроков раскрыты: `now >= lockAt` и раунд не на паузе (SPEC §11.2 п.7);
+ * у FINISHED — всегда (копировать уже нечего). Пауза после `lockAt` снова скрывает — осознанно.
+ */
 export function arePicksRevealed(r: RoundPhaseInput, now: Date): boolean {
+  if (r.tournamentStatus === 'FINISHED') return true;
   return now.getTime() >= r.lockAt.getTime() && !r.needsAdminDecision;
+}
+
+/** Блокеры раунда вычисляются только у турниров OPEN/RUNNING (DRAFT — см. готовность, FINISHED — нечего ждать). */
+export function roundBlockersApply(
+  tournamentStatus: z.infer<typeof tournamentStatusSchema>,
+): boolean {
+  return tournamentStatus === 'OPEN' || tournamentStatus === 'RUNNING';
 }
 
 /** Причина паузы: все матчи отменены → ALL_CANCELLED, иначе MATCH_MOVED; нет паузы → null. */
