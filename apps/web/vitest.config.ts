@@ -11,6 +11,7 @@ export default defineConfig({
       'app/**/*.test.ts',
       'lib/**/*.test.ts',
       'components/**/*.test.tsx',
+      'components/**/*.test.ts',
     ],
     // Тесты ходят в одну реальную БД (DATABASE_URL, миграции применены) — файлы последовательно.
     // (в проекте воркспейса fileParallelism не действует — singleFork гонит файлы последовательно)
