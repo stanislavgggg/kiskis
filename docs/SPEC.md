@@ -1,6 +1,6 @@
 # docs/SPEC.md — MVP-спецификация LastPick
 
-Статус: **Gate 0, решения Owner (GGG-1 → GGG-4) и решения CTO по §9 (автопилот, GGG-7 → GGG-8) внесены.** Владелец: Architect / Spec-Keeper. Открытых продуктовых вопросов, блокирующих MVP, нет.
+Статус: **Gate 0, решения Owner (GGG-1 → GGG-4), решения CTO по §9 (автопилот, GGG-7 → GGG-8) и расширение MVP «Match Center» (решение Owner, эпик GGG-113 → GGG-117, §10) внесены.** Владелец: Architect / Spec-Keeper. Открытых продуктовых вопросов, блокирующих MVP, нет; вопросы для Owner по Match Center — §10 «Вопросы для Owner» (не блокируют реализацию, есть дефолты).
 Правила работы агентов — в `../AGENTS.md`. Контракт API — `API_CONTRACT.md`. Приёмка — `QA_CHECKLIST.md`.
 
 ## 1. Продукт
@@ -35,6 +35,7 @@
 - **Баскетбол:** ничьей нет (результат с учётом овертаймов), выбор `X` **скрыт** в UI и отклоняется API; результат матча — только `HOME`/`AWAY`.
 - Счёт матча (`homeScore`, `awayScore`) хранится для тайбрейка `skillScore`.
 - Источник: `API` (импорт через `SportsProvider` = **API-Sports**: API-Football и API-Basketball) или `MANUAL` (форма в админке, с логотипами) — **ручной fallback**, если провайдер не дал матч или дал неверные данные. Других провайдеров и автоматического fallback в MVP нет.
+- **Соревнование (GGG-117, §10):** матч провайдера привязан к лиге или кубку (`Competition`), имеет сезон (`season`), стадию (`stage`, например «Regular Season - 15», «Quarter-finals») и место (`venue`). Матчи отслеживаемых соревнований подтягиваются автоматически (§10.3). Строка `league` остаётся (ручные матчи, совместимость).
 - Статусы: `SCHEDULED`, `LIVE`, `FINISHED`, `CANCELLED`. Статусы провайдера cancelled / abandoned / awarded без результата → `CANCELLED`; postponed / suspended — по правилу 48 ч (§9 п.8).
 - Результат можно выставить или исправить руками; в `overriddenBy` / `overriddenAt` записывается, кто и когда сделал override. Синк провайдера не перезаписывает ручное решение.
 - Воркер синка идемпотентен: повторный вызов не меняет итог.
@@ -89,7 +90,7 @@ Mobile-first.
 |---|---|
 | **1. Dashboard** | 4 KPI: Total Users, Active Tournaments, Today's Fixtures, Pending Results — прямыми запросами к БД |
 | **2. Tournaments & Rounds** | CRUD турнира: `name` + авто-`slug`, `sport` (FOOTBALL / BASKETBALL), `prizePool`, `startAt`, `endAt`, статус. Раунды-слоты: `index`, `lockAt`, 1–5 матчей раунда, перенос раунда. Без Teams tournament и Extra lives limit |
-| **3. Matches + Manual Form** | Мастер-таблица матчей; импорт через `SportsProvider` (API-Sports); **форма ручного создания** (fallback): Sport, League, Team 1 / Team 2, Start Date/Time, загрузка **логотипов**; отмена матча; **ручной override результата и счёта** с записью `overriddenBy` |
+| **3. Match Center** (бывш. Matches + Manual Form; GGG-117, §10) | Соревнования (лиги/кубки): каталог провайдера, «Отслеживать», «Синхронизировать сейчас», счётчики матчей, расход квоты API-Sports. Матчи: таблица с фильтрами и видом по дням, карточка матча, очередь «Требует внимания», действия (в т.ч. массовые): добавить в раунд, перенести время, отменить, override результата, resync с провайдера; конструктор раунда (1–5 матчей). Импорт через `SportsProvider` (API-Sports); **форма ручного создания** (fallback): Sport, League (или соревнование), Team 1 / Team 2, Start Date/Time, загрузка **логотипов**; **ручной override результата и счёта** с записью `overriddenBy` |
 | **4. Users** | Email, `displayName`, кошелёк, `lastIp`, `deviceHash`, флаг совпадения IP/устройства (мультиакк), `isBanned`, кнопка бана/разбана. Без Points и Team |
 | **5. Payouts Queue** | Email, Crypto Wallet Address, Amount + Asset (`USDT`), Status (PENDING / PAID), отметка PAID после ручной отправки |
 | **6. Tracking Links** | Campaign Name, URL (`/r/:code`), Unique Clicks, Unique Registrations, `qualifiedCount` |
@@ -106,7 +107,7 @@ Mobile-first.
 | Signals (антифрод) | v2; заменено `lastIp`, `deviceHash`, `isBanned` |
 | Game Config (сырой JSON) | Удалить → типизированный конфиг + Zod |
 | Scoring Rules | v2 |
-| Seasons | v2 |
+| Seasons | Экономика сезонов (сезонные рейтинги, сбросы, награды) — v2. **Сезон как атрибут** соревнования/матча (`Competition.currentSeason`, `Match.season`) — в MVP (решение Owner, GGG-113, §10) |
 | Feedback | v2 |
 | Referrals | v2 |
 | Pages (Privacy, Cookies) | v2; статические страницы в коде |
@@ -119,9 +120,10 @@ Mobile-first.
 **Антипаттерны, запрещённые в MVP:** переводы в БД; сырой JSON-конфиг без Zod; экономика Point Flows.
 
 ## 6. Модель данных
-См. `prisma/schema.prisma`: `User`, `Tournament`, `Round`, `Match`, `Entry`, `Prediction`, `Payout`, `TrackingLink` (+ `TrackingClick` для уникальности кликов, + `AdminAuditLog` — журнал админ-действий для §4).
+См. `prisma/schema.prisma`: `User`, `Tournament`, `Round`, `Match`, `Entry`, `Prediction`, `Payout`, `TrackingLink` (+ `TrackingClick` для уникальности кликов, + `AdminAuditLog` — журнал админ-действий для §4) и для Match Center (GGG-117, §10): `Competition`, `MatchSyncLog`, `ProviderUsage`.
 `Match.roundId` nullable: матч создаётся вручную или импортируется до включения в раунд. `Sport` — enum `FOOTBALL | BASKETBALL` у `Tournament` и `Match`. `Match.homeScore`/`awayScore` — счёт для тайбрейка. `User.email` nullable: вход через Telegram Login не даёт email.
-GGG-8: `User.displayName` (ник) + `displayNameKey` (lower-case, `@unique` — уникальность без учёта регистра), `Tournament.prizePerWinner` (сумма на победителя, фиксируется при завершении), `Match.originalStartsAt` (исходное время до переноса провайдером, §9 п.8), `Entry.eliminationReason` (`ROUND` | `BAN` — нужен для пересчёта и бана, §9 п.4, п.7), таблицы Auth.js `Account`, `Session`, `VerificationToken` и поля адаптера `User.emailVerified`, `name`, `image` (`name`/`image` публично не отдаются). Актив выплаты (`USDT`) в БД не хранится — конфиг `packages/shared`.
+GGG-8: `User.displayName` (ник) + `displayNameKey` (lower-case, `@unique` — уникальность без учёта регистра), `Tournament.prizePerWinner` (сумма на победителя, фиксируется при завершении), `Match.originalStartsAt` (исходное время до переноса провайдером, §9 п.8; с GGG-117 — до первого переноса провайдером **или админом**, §10.5), `Entry.eliminationReason` (`ROUND` | `BAN` — нужен для пересчёта и бана, §9 п.4, п.7), таблицы Auth.js `Account`, `Session`, `VerificationToken` и поля адаптера `User.emailVerified`, `name`, `image` (`name`/`image` публично не отдаются). Актив выплаты (`USDT`) в БД не хранится — конфиг `packages/shared`.
+GGG-117 (§10): `Competition` (лига/кубок провайдера, `unique(provider, externalId)`, `isTracked`, `currentSeason`, `lastSyncedAt`); у `Match` — `competitionId?`, `season?`, `stage?`, `venue?` и снимок провайдера `providerStatus`, `providerStartsAt`, `providerWinner`, `providerHomeScore`, `providerAwayScore`, `providerSyncedAt` (для расхождений и очереди «Требует внимания»); `MatchSyncLog` — история изменений матча синком (у админ-действий — `AdminAuditLog`); `ProviderUsage` — расход квоты провайдера за UTC-сутки (бюджет — конфиг, не БД).
 
 ## 7. Решения Owner (закрыты в GGG-1)
 | # | Вопрос | Решение Owner |
@@ -168,3 +170,20 @@ GGG-8: `User.displayName` (ник) + `displayNameKey` (lower-case, `@unique` —
 11. **`APP_ENV` обязателен (GGG-34).** Допустимы только `development|staging|preview|production`; при отсутствующем или невалидном значении web и worker не стартуют (fail-fast `loadConfig`), дефолта нет. Симулятор и fake-провайдер — только при `staging|preview`.
 
 **Auth.** Выбрана **Auth.js v5** (`next-auth`) + `@auth/prisma-adapter` (из вариантов AGENTS.md §2). Провайдеры: email (magic link), Google, Telegram Login (Credentials-провайдер с проверкой подписи Telegram). Стратегия сессии — JWT (требование Credentials-провайдера); `role`/`isBanned` по-прежнему читаются из БД на каждом запросе. Детали — `API_CONTRACT.md` §1.
+
+## 10. Match Center — лиги, кубки и матчи (решение Owner, эпик GGG-113 → GGG-117)
+Owner расширил MVP: в админке — полноценная работа с лигами, кубками и матчами. Раздел 3 админки становится **Match Center** (разделов по-прежнему 6). Ниже — дефолты MVP, зафиксированные Architect; детали API, коды ошибок и приёмка — `API_CONTRACT.md` §6 «Match Center», §7, §8 и `QA_CHECKLIST.md` BE-33…BE-44, E2E-13…E2E-14.
+**Не меняется:** игровые правила §2 и §9 (раунды 1–5 матчей, выбывание, override, перенос раунда, статусы провайдера и правило 48 ч). Экономика Point Flows, сезонные рейтинги и любые «очки сезона» по-прежнему запрещены (AGENTS.md §9 п.3) — сезон здесь только атрибут данных.
+
+1. **Соревнование (`Competition`).** Лига (`LEAGUE`) или кубок (`CUP`) провайдера: `provider`, `externalId` (id лиги у API-Sports), `sport` (`FOOTBALL` / `BASKETBALL`), `type`, `name`, `country`, `logoUrl`, `currentSeason`, `isTracked`, `lastSyncedAt` (+ `lastSyncError` — код последней ошибки импорта); уникально по `(provider, externalId)`. Матч провайдера получает `competitionId`, `season`, `stage`, `venue`. «Исходное время» матча для отображения переноса — существующее `Match.originalStartsAt` (ставится при первом изменении `startsAt`, п.5). Строка `league` остаётся для ручных матчей и совместимости.
+2. **Каталог.** Админ ищет лиги/кубки провайдера (sport, country, name, type) и нажимает «Отслеживать» (`isTracked = true`) или «Не отслеживать». Каталог провайдера в БД не копируется — строка `Competition` создаётся при первом «Отслеживать». **Набор по умолчанию** (создаётся автоматически и идемпотентно, `isTracked = true` только при создании; «Не отслеживать» админа сохраняется): футбол — Premier League (Англия), La Liga, Serie A, Bundesliga, Ligue 1, UEFA Champions League, UEFA Europa League, UEFA Europa Conference League; баскетбол — NBA, EuroLeague. Список с id провайдера — типизированная константа `packages/shared` (не БД, не JSON-конфиг).
+3. **Автоподтягивание.** Воркер **раз в сутки** импортирует матчи всех tracked-соревнований в окне **−7…+30 дней** от `Clock.now()` (сезон — `currentSeason`), создавая недостающие и обновляя известные матчи. Живые и сегодняшние матчи по-прежнему обновляет существующий синк каждые 5–10 мин. На соревновании есть «Синхронизировать сейчас» (тот же импорт для одного соревнования). Все пути импорта — тот же идемпотентный код синка (§2.3, §9 п.8): override админа не перезаписывается, матчи `SETTLED`-раундов и отменённые синком не меняются, состав раундов не меняется.
+4. **Квота API-Sports.** Каждый запрос к провайдеру учитывается в дневном счётчике (UTC-сутки по `Clock`). Дневной бюджет и резерв — типизированный конфиг `packages/shared` (env, Zod). Резерв бюджета отдан синку живых матчей (он влияет на расчёт раундов); каталог, «Синхронизировать сейчас», resync, импорт и ежедневный импорт останавливаются, когда исчерпан бюджет без резерва. Расход, бюджет и остаток видны в Match Center. `FakeSportsProvider` на staging/preview поддерживает каталог, матчи по соревнованию + сезону и тот же счётчик.
+5. **Матчи в Match Center.** Таблица с фильтрами (вид спорта, соревнование, стадия, команда, статус, период прошлые / сегодня / будущие, в раунде / свободные, поиск) и пагинацией; вид по дням (UTC). **Карточка матча:** время и исходное время, статус, счёт, исход 1/X/2, источник, снимок провайдера, история изменений (журнал админа + история синка), раунд и турнир, где матч используется, распределение прогнозов 1/X/2. **Действия** (часть — массовые): добавить в раунд, перенести время, отменить, override результата, resync с провайдера. Перенос времени матча провайдера админом — ручное решение: ставит `overriddenBy`/`overriddenAt` (синк дальше матч не меняет); вернуть матч под управление провайдера — resync с явным снятием override. Перенос в раунде подчиняется инварианту `lockAt ≤ startsAt` (иначе сначала перенести раунд, §9 п.3).
+6. **Очередь «Требует внимания»** (вычисляется на лету по `Clock`, без отдельного состояния; пункт исчезает, когда условие снято): матч начался, а результата нет дольше порога; провайдер сообщает postponed / suspended; расхождение с провайдером (финальный результат или отмена у провайдера не совпадают с матчем — обычно у матчей с override); отменённый матч в активном раунде; раунд матча ждёт решения админа (`needsAdminDecision`).
+7. **Конструктор раунда.** Из выбранных в Match Center матчей (1–5) создаётся раунд турнира одной операцией или матчи добавляются в существующий раунд `PENDING`. Действуют существующие правила раундов без изменений (§2.2, §9 п.3; `API_CONTRACT.md` §6): 1–5 матчей, один вид спорта с турниром, `lockAt ≤ startsAt` самого раннего матча, отменённые/завершённые матчи и матчи чужого раунда не добавляются.
+8. **Инженерные правила (AGENTS.md §8):** все мутации Match Center пишут `AdminAuditLog`; синк и импорт идемпотентны; override не перезаписывается синком; время — только через `Clock`; все входы — Zod, типы и константы — в `packages/shared`.
+
+**Вопросы для Owner (выносятся Owner через CTO, не блокируют реализацию — действуют дефолты):**
+- **Тариф API-Sports и дневной бюджет.** Дефолт конфига — 100 запросов в сутки на каждый API (бесплатный тариф) и резерв 20 для синка живых матчей. При синке каждые 5 мин и ежедневном импорте 10 соревнований бесплатного тарифа в дни с живыми матчами может не хватить — нужно решение Owner о тарифе (значения меняются env без правки кода).
+- **Часовой пояс «вида по дням»** в админке — дефолт UTC (как KPI Dashboard). Локальный пояс админа — v2 по запросу.

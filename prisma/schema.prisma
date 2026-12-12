@@ -2,6 +2,7 @@
 // Владелец: Architect / Spec-Keeper. Решения Owner — docs/SPEC.md §7.
 // Поля, помеченные "Day 0", — дополнения к чертежу, подтверждённые Owner (docs/SPEC.md §8).
 // GGG-8: решения CTO по SPEC §9 (docs/SPEC.md §9) + таблицы Auth.js v5 (@auth/prisma-adapter).
+// GGG-117: Match Center (SPEC §10) — Competition, снимок провайдера у Match, MatchSyncLog, ProviderUsage.
 
 generator client {
   provider = "prisma-client-js"
@@ -28,6 +29,40 @@ enum Sport {
 enum MatchSource {
   API
   MANUAL
+}
+
+// GGG-117 (SPEC §10): тип соревнования провайдера (API-Sports league.type: "League" | "Cup").
+enum CompetitionType {
+  LEAGUE
+  CUP
+}
+
+// GGG-117: статус матча в терминах провайдера (нормализованный, = PROVIDER_STATUSES в packages/shared).
+// Хранится в снимке провайдера Match.providerStatus — для очереди «Требует внимания» и расхождений.
+enum ProviderStatus {
+  SCHEDULED
+  LIVE
+  FINISHED
+  POSTPONED
+  SUSPENDED
+  ABANDONED
+  CANCELLED
+  AWARDED
+}
+
+// GGG-117: что запустило запись синка в MatchSyncLog (API_CONTRACT §6 «Match Center», §8).
+enum SyncTrigger {
+  LIVE_SYNC // воркер синка известных матчей (каждые 5–10 мин)
+  DAILY_IMPORT // воркер ежедневного импорта tracked-соревнований
+  COMPETITION_SYNC // админ: «Синхронизировать сейчас» на соревновании
+  MATCH_IMPORT // админ: POST /api/admin/matches/import
+  MATCH_RESYNC // админ: resync матча (в т.ч. массовый)
+  SIMULATOR // /api/staging/simulator/provider/* (только staging/preview)
+}
+
+enum MatchSyncKind {
+  CREATED
+  UPDATED
 }
 
 enum Pick {
@@ -152,14 +187,92 @@ model Match {
   winner           Pick? // BASKETBALL: только HOME / AWAY
   homeScore        Int? // счёт для тайбрейка skillScore (SPEC §2.4)
   awayScore        Int?
-  overriddenBy     String? // User.id админа, который руками выставил результат или отмену
-  overriddenAt     DateTime? // Day 0: когда сделан override
+  overriddenBy     String? // User.id админа, который руками выставил результат, отмену или перенос времени API-матча (GGG-117)
+  overriddenAt     DateTime? // Day 0: когда сделан override; не null → синк не меняет матч (кроме снимка provider*)
 
-  round       Round?       @relation(fields: [roundId], references: [id], onDelete: SetNull)
+  // GGG-117 (SPEC §10): привязка к соревнованию провайдера. null — ручной матч без соревнования или импорт
+  // фикстуры, чьё соревнование не заведено в каталоге. Строка `league` остаётся (ручные матчи, совместимость).
+  competitionId String?
+  season        String? // сезон провайдера, напр. "2026" (API-Football) или "2026-2027" (API-Basketball)
+  stage         String? // раунд/стадия провайдера, напр. "Regular Season - 15", "Quarter-finals"
+  venue         String? // стадион/арена (только отображение)
+  // originalStartsAt (выше) — «исходное время» для отображения переноса: ставится при ПЕРВОМ изменении startsAt
+  // (перенос провайдером или админом), дальше не меняется. Отдельное поле originalKickoffAt не заводится.
+
+  // GGG-117: последний снимок провайдера (API_CONTRACT §8). Синк пишет его ВСЕГДА, в т.ч. для матчей с
+  // overriddenAt, матчей SETTLED-раундов и отменённых синком — снимок не влияет на игру, он нужен для
+  // очереди «Требует внимания» (расхождение с провайдером, postponed/suspended). null — синк ещё не видел матч.
+  providerStatus    ProviderStatus?
+  providerStartsAt  DateTime?
+  providerWinner    Pick?
+  providerHomeScore Int?
+  providerAwayScore Int?
+  providerSyncedAt  DateTime? // Clock.now() последнего изменения снимка
+
+  round       Round?         @relation(fields: [roundId], references: [id], onDelete: SetNull)
+  competition Competition?   @relation(fields: [competitionId], references: [id], onDelete: SetNull)
   predictions Prediction[]
+  syncLog     MatchSyncLog[]
 
   @@unique([provider, externalId]) // импортированный матч не дублируется
   @@index([roundId])
+  @@index([competitionId, startsAt])
+  @@index([startsAt])
+  @@index([status, startsAt])
+}
+
+// GGG-117 (SPEC §10): лига или кубок провайдера. Каталог провайдера (поиск) в БД не хранится —
+// строка появляется, когда админ нажал «Отслеживать» или при bootstrap набора по умолчанию.
+// Сезон — только атрибут (currentSeason / Match.season), не экономика сезонов (AGENTS.md §9 п.3).
+model Competition {
+  id            String          @id @default(cuid())
+  provider      String // "api-sports:football" | "api-sports:basketball" | "fake" — как Match.provider
+  externalId    String // id лиги у провайдера (API-Sports league.id)
+  sport         Sport
+  type          CompetitionType
+  name          String
+  country       String? // "England", "World", "USA"…
+  logoUrl       String?
+  currentSeason String? // сезон, который импортирует автоподтягивание; обновляется из провайдера или админом
+  isTracked     Boolean         @default(false) // ежедневный импорт берёт только tracked
+  lastSyncedAt  DateTime? // Clock.now() последнего успешного импорта матчей
+  lastSyncError String? // код последней ошибки импорта: "PROVIDER_ERROR" | "PROVIDER_QUOTA_EXHAUSTED"; null — успех. Без текста провайдера
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  matches Match[]
+
+  @@unique([provider, externalId])
+  @@index([sport, isTracked])
+}
+
+// GGG-117: история изменений матча, сделанных синком/импортом (у админ-действий — AdminAuditLog).
+// Пишется только когда синк реально создал или изменил матч (идемпотентный повтор записи не даёт).
+// Только дополняется (без UPDATE/DELETE), удаляется каскадом вместе с матчем.
+model MatchSyncLog {
+  id        String        @id @default(cuid())
+  matchId   String
+  kind      MatchSyncKind
+  trigger   SyncTrigger
+  changes   Json // { [field]: { from, to } } — Zod-схема matchSyncChangesSchema в packages/shared (не конфиг)
+  createdAt DateTime      @default(now()) // Clock.now()
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+}
+
+// GGG-117: счётчик расхода квоты провайдера за UTC-сутки (по Clock). Бюджет — типизированный конфиг
+// packages/shared (env API_SPORTS_DAILY_BUDGET), в БД не хранится. Одна строка на (provider, day).
+model ProviderUsage {
+  id                String   @id @default(cuid())
+  provider          String // "api-sports:football" | "api-sports:basketball" | "fake"
+  day               DateTime @db.Date // UTC-сутки Clock.now()
+  requests          Int      @default(0) // число HTTP-запросов к провайдеру (для fake — вызовов методов)
+  remainingReported Int? // последний x-ratelimit-requests-remaining от API-Sports; null — не сообщался
+  updatedAt         DateTime @updatedAt
+
+  @@unique([provider, day])
 }
 
 model Entry {
@@ -257,13 +370,20 @@ enum AdminAction {
   TRACKING_LINK_CREATE
   TRACKING_LINK_UPDATE
   TRACKING_LINK_DELETE
+  // GGG-117: Match Center (API_CONTRACT §6 «Match Center»)
+  COMPETITION_TRACK
+  COMPETITION_UNTRACK
+  COMPETITION_UPDATE
+  COMPETITION_SYNC
+  MATCH_RESCHEDULE
+  MATCH_RESYNC
 }
 
 model AdminAuditLog {
   id         String      @id @default(cuid())
   actorId    String // User.id админа
   action     AdminAction
-  entityType String // "Match" | "Round" | "Tournament" | "User" | "Payout" | "TrackingLink" (Zod enum в packages/shared)
+  entityType String // "Match" | "Round" | "Tournament" | "User" | "Payout" | "TrackingLink" | "Competition" (Zod enum в packages/shared)
   entityId   String
   meta       Json? // до/после изменённых полей; Zod-схема на каждый action в packages/shared (не конфиг); без email/walletAddress/lastIp/deviceHash
   createdAt  DateTime    @default(now())
