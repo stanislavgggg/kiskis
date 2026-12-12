@@ -1,7 +1,7 @@
 name: e2e
 
 # Playwright E2E (mobile + desktop) против PR Preview Environment Railway.
-# Запуск: (1) автоматически по `deployment_status` = success от Railway (URL — environment_url деплоя),
+# Запуск: (1) автоматически по `deployment_status` = success от Railway в окружении staging (URL — vars.STAGING_BASE_URL, по умолчанию фиксированный staging; environment_url Railway — ссылка на дашборд, не используется),
 #         (2) вручную: Actions → e2e → Run workflow, указать base_url (preview или staging).
 # Секреты репозитория (значения заводит Owner, в репозитории их нет): см. docs/E2E.md.
 on:
@@ -18,15 +18,16 @@ concurrency:
 
 jobs:
   e2e:
-    # Только успешные деплои Railway не-production окружений.
+    # Автозапуск — только успешный деплой в окружение staging (`lastpick / staging`).
+    # Production и прочие окружения пропускаются (job skipped), а не падают на guard.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.deployment_status.state == 'success' &&
-       !contains(github.event.deployment.environment, 'production'))
+       endsWith(github.event.deployment.environment, '/ staging'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      E2E_BASE_URL: ${{ github.event.inputs.base_url || github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
+      E2E_BASE_URL: ${{ github.event.inputs.base_url || vars.STAGING_BASE_URL || 'https://web-staging-ad5622aa.up.railway.app' }}
       E2E_AUTH_SECRET: ${{ secrets.QA_AUTH_SECRET }}
       E2E_ADMIN_USER_ID: ${{ secrets.QA_ADMIN_USER_ID }}
       E2E_TELEGRAM_BOT_TOKEN: ${{ secrets.QA_TELEGRAM_BOT_TOKEN }}
