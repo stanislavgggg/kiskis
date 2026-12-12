@@ -1,6 +1,6 @@
 # docs/API_CONTRACT.md — базовый контракт API
 
-Статус: **Gate 0: технические правки GGG-4 + решения Owner из GGG-1 (SPEC §7) + решения CTO по SPEC §9 и выбор Auth.js v5 (GGG-8) + закрытие пробелов Admin API (GGG-28) + заголовок `X-Server-Now` (GGG-30) + Match Center: соревнования, квота провайдера, карточка матча, массовые действия, конструктор раунда (GGG-117, SPEC §10).** Владелец: Architect / Spec-Keeper — единственный, кто меняет контракт (через PR на спеку).
+Статус: **Gate 0: технические правки GGG-4 + решения Owner из GGG-1 (SPEC §7) + решения CTO по SPEC §9 и выбор Auth.js v5 (GGG-8) + закрытие пробелов Admin API (GGG-28) + заголовок `X-Server-Now` (GGG-30) + Match Center: соревнования, квота провайдера, карточка матча, массовые действия, конструктор раунда (GGG-117, SPEC §10) + публичные данные главной v2 (GGG-148, §4.1).** Владелец: Architect / Spec-Keeper — единственный, кто меняет контракт (через PR на спеку).
 Backend реализует, Frontend интегрируется строго по контракту (не придумывает эндпоинты), QA пишет проверки по нему.
 Открытых пометок «ждёт Owner» нет: вопросы SPEC §9 закрыты решениями CTO (автопилот, GGG-7).
 
@@ -129,6 +129,93 @@ Backend реализует, Frontend интегрируется строго п�
 | GET | `/api/tournaments/:id/leaderboard` | Позиции: `userId`, `publicName` (`displayName` или `Player-<первые 6 символов id>`; email не отдаётся и не маскируется), угаданные прогнозы, пройденные раунды, точные `skillScore`, `status` (ALIVE / ELIMINATED / WINNER); `aliveCount` / `totalCount`. Порядок: пройденные раунды ↓, угаданные прогнозы ↓, тайбрейк — точные `skillScore` ↓ (SPEC §2.5). Учитываются только прогнозы на матчи, входящие в раунды турнира. `DRAFT` — 404 |
 
 Лидерборд **только по турниру**; глобального лидерборда в MVP нет (SPEC §9 п.10).
+
+## 4.1 Public: данные главной (GGG-148, эпик GGG-146)
+Публичные эндпоинты для главной v2 (бегущая строка, «Next deadline», «Latest results», факты hero, топ-3). Правила игры не меняются — только чтение уже существующих данных.
+
+**Общие правила раздела:**
+- **Без сессии.** Сессия не требуется и не проверяется: гость, игрок, забаненный и админ получают одинаковый ответ (нет 401/403). Ответ не зависит от пользователя — поэтому его можно кешировать.
+- **Без PII.** Не отдаются `email`, `walletAddress`, `lastIp`, `deviceHash`, `name`, `image`, а также `User.id` и `Entry.id` (игрок на главной — только `publicName`). Нет `provider`, `externalId`, `overriddenBy`/`overriddenAt`, снимка `provider*`, `needsAdminDecision`.
+- **Турниры `DRAFT` не видны нигде** (ни их раунды, ни матчи, ни призы). «Активный турнир» — `OPEN` или `RUNNING` (как Dashboard).
+- **Время** — только `Clock.now()` (на staging/preview — время симулятора). Каждый ответ — через общий хендлер `api()`, т.е. с заголовком `X-Server-Now`.
+- **Query** валидируется Zod (схемы ниже, `.strict()`): неизвестный параметр или `limit` вне диапазона — 400 `VALIDATION_ERROR`. Других ошибок контракта у раздела нет; пустые данные — 200 с пустым списком / `null` (пустые состояния — у фронта). Непредвиденная ошибка — 500 `INTERNAL_ERROR`.
+- **Кеширование — на сервере, не в HTTP.** Тело ответа кешируется в памяти процесса web (ключ: путь + нормализованный query), TTL — константы `PUBLIC_CACHE_TTL_SECONDS` в `packages/shared` (`matchesUpcoming: 15`, `matchesResults: 60`, `nextDeadline: 15`, `stats: 60`, `leaderboardTop: 30`). HTTP-заголовок — `Cache-Control: no-store`: `X-Server-Now` всегда свежий (CDN/браузер не должны отдавать старое время — от него считается отсчёт до `lockAt`). Route Handlers — `dynamic = 'force-dynamic'` (кеш `fetch`/Data Cache Next.js не используется: он не знает про `Clock`).
+  - Срок жизни записи меряется **реальным** временем, но запись также считается устаревшей, если `Clock.now()` ушло от момента её расчёта больше чем на TTL в любую сторону (сдвиг часов симулятора сразу даёт пересчёт).
+  - `next-deadline`: запись из кеша, у которой `round.lockAt <= Clock.now()`, не отдаётся — ответ пересчитывается (отсчёт не показывает закрытый раунд).
+  - При `APP_ENV=staging|preview` эндпоинты симулятора, меняющие данные (`seed`, `clock`, `clock/reset`, `matches/:id/result`, `rounds/:roundId/settle`, `provider/*`), очищают этот кеш. Админ-мутации кеш не чистят: в production данные главной отстают не больше чем на TTL.
+- **Поле матча `league`** — отображаемое название: `Competition.name`, если матч привязан к соревнованию, иначе строка `Match.league`. Логотипы команд — `homeLogoUrl` / `awayLogoUrl` матча (могут быть `null` — фронт рисует заглушку); логотип лиги — `competition.logoUrl`.
+
+**Элемент матча `publicHomeMatchSchema`** (общий для бегущей строки, «Next deadline» и результатов):
+```json
+{
+  "id": "...", "sport": "FOOTBALL" | "BASKETBALL", "status": "SCHEDULED" | "LIVE" | "FINISHED",
+  "startsAt": "ISO", "league": "Premier League",
+  "competition": { "id": "...", "name": "...", "type": "LEAGUE" | "CUP", "country": "England" | null, "logoUrl": "..." | null } | null,
+  "stage": "Regular Season - 15" | null, "venue": "..." | null,
+  "home": "...", "away": "...", "homeLogoUrl": "..." | null, "awayLogoUrl": "..." | null,
+  "homeScore": 2 | null, "awayScore": 1 | null, "winner": "HOME" | "DRAW" | "AWAY" | null,
+  "tournament": { "id": "...", "slug": "...", "name": "..." },
+  "round": { "id": "...", "index": 2, "lockAt": "ISO" }
+}
+```
+`CANCELLED`-матчи в разделе не отдаются. Счёт: у `SCHEDULED` — всегда `null`; у `LIVE` — текущий счёт из `Match.homeScore`/`awayScore`, если синк его записал, иначе `null`; у `FINISHED` — итоговый (может быть `null` у ручного результата без счёта). `winner` — только у `FINISHED`, иначе `null`.
+
+| Метод | Путь | Ответ |
+|---|---|---|
+| GET | `/api/public/matches/upcoming` | **Бегущая строка LIVE/NEXT.** Query `publicUpcomingQuerySchema`: `limit?` 1–30 (по умолчанию 12). `{ "items": publicHomeMatch[] }` |
+| GET | `/api/public/matches/results` | **Последние результаты.** Query `publicResultsQuerySchema`: `limit?` 1–24 (по умолчанию 6). `{ "items": (publicHomeMatch & { playersCount, eliminatedCount })[] }` |
+| GET | `/api/public/next-deadline` | **Ближайший дедлайн.** Без query. `{ "item": { tournament, round, matches } \| null }` |
+| GET | `/api/public/stats` | **Факты главной.** Без query. `{ players, alivePlayers, activeTournaments, prizePool, prizesPaid, asset, featuredTournamentId }` |
+| GET | `/api/public/leaderboard/top` | **Топ-3 витринного турнира.** Без query. `{ "tournament": {...} \| null, "items": [...] }` |
+
+Пагинации (`cursor`) у раздела нет — только `limit`.
+
+**`GET /api/public/matches/upcoming`** — матчи, входящие в раунды активных турниров (`Tournament.status ∈ {OPEN, RUNNING}`), со `status = LIVE` или `status = SCHEDULED` и `startsAt >= now`. Матчи без раунда и матчи турниров `DRAFT`/`FINISHED` не попадают. Порядок: сначала все `LIVE` (`startsAt` ↑, `id` ↑), затем `SCHEDULED` (`startsAt` ↑, `id` ↑); обрезка до `limit`. `SCHEDULED` с `startsAt < now` (начался, но синк ещё не дал `LIVE`) не показывается.
+
+**`GET /api/public/matches/results`** — матчи `status = FINISHED`, входящие в раунд `LOCKED` или `SETTLED` турнира `OPEN`/`RUNNING`/`FINISHED`. Порядок `startsAt` ↓, `id` ↓; обрезка до `limit`. Дополнительные поля элемента:
+- `playersCount` — число прогнозов на этот матч от участий турнира его раунда (учитываемые прогнозы, как `predictions.total` карточки матча, §6). Прогнозы, оставшиеся после исключения матча из раунда, не считаются.
+- `eliminatedCount` — `null`, пока раунд матча не `SETTLED` (выбывание ещё не рассчитано). Для `SETTLED`-раунда — число участий турнира со `status = ELIMINATED`, `eliminationReason = ROUND`, `eliminatedInRound = Round.index`, у которых на этот матч **нет прогноза или `pick ≠ winner`** («выбыли на этом матче»). Следствия, которые фронт и QA учитывают:
+  - участие, ошибившееся в двух матчах раунда, считается в каждом из них (сумма по матчам раунда может быть больше числа выбывших в раунде);
+  - выбывшие по бану (`BAN`) не считаются; кандидаты, проигравшие тайбрейк (§8), не считаются, если на этот матч угадали;
+  - если ошиблись все живые и они стали `WINNER` по правилу `A = 0` (§8), `eliminatedCount = 0` — они не выбыли;
+  - значение считается при каждом запросе (с учётом кеша), поэтому override `SETTLED`-раунда с «воскрешением» (§6) отражается автоматически.
+
+**`GET /api/public/next-deadline`** — раунд `status = PENDING` с `lockAt > now` турнира `OPEN`/`RUNNING`, с минимальным `lockAt` (затем `Round.id` ↑). Нет такого — `{ "item": null }`. Ответ:
+```json
+{ "item": {
+  "tournament": { "id", "slug", "name", "sport", "status": "OPEN" | "RUNNING", "prizePool": "100.00", "asset": "USDT", "aliveCount": 2, "totalCount": 2 },
+  "round": { "id", "index", "lockAt": "ISO", "postponedAt": "ISO" | null },
+  "matches": publicHomeMatch[]
+} | null }
+```
+`matches` — не отменённые матчи раунда, `startsAt` ↑, `id` ↑ (0–5 шт.); **главный матч блока — `matches[0]`**. `aliveCount`/`totalCount` — как в `GET /api/tournaments`. Отсчёт фронт считает до `round.lockAt` по серверному времени (`X-Server-Now`, «Общие правила»); при `lockAt <= now` — перезапросить. Кнопка «Сделать прогноз» ведёт на экран турнира `tournament.slug`/`id` (вход/вступление — существующие правила §1–2).
+
+**`GET /api/public/stats`**:
+| Поле | Определение |
+|---|---|
+| `players` | Число `User` с `role = PLAYER` и `isBanned = false` |
+| `alivePlayers` | Число участий `ALIVE` в турнирах `OPEN`/`RUNNING` (у игрока не больше одного такого участия, SPEC §9 п.6) |
+| `activeTournaments` | Число турниров `OPEN`/`RUNNING` |
+| `prizePool` | Сумма `prizePool` турниров `OPEN`/`RUNNING`, строка денег `"250.00"` (`"0.00"`, если нет) |
+| `prizesPaid` | Сумма `amount` выплат `PAID` за всё время, строка денег |
+| `asset` | `"USDT"` из конфига `packages/shared` (как везде рядом с суммами) |
+| `featuredTournamentId` | Id **витринного турнира** (ниже) или `null` |
+
+**Витринный турнир** (один для `stats.featuredTournamentId` и `leaderboard/top`): (1) турнир из `next-deadline`; иначе (2) турнир `RUNNING` с наибольшим `aliveCount` (затем `startAt` ↓, `id` ↑); иначе (3) последний `FINISHED` (`endAt` ↓, `id` ↑); иначе `null`. `OPEN` без `PENDING`-раунда в будущем витринным не бывает.
+
+**`GET /api/public/leaderboard/top`** — первые 3 позиции лидерборда витринного турнира, тем же расчётом и порядком, что `GET /api/tournaments/:id/leaderboard` (§4; сервис переиспользуется). Существующий лидерборд §4 для главной не подходит: он требует сессию (гость получает 401) и отдаёт `userId`. Ответ:
+```json
+{ "tournament": { "id", "slug", "name", "status", "aliveCount", "totalCount" } | null,
+  "items": [{ "position": 1, "publicName": "SeedAlpha", "roundsPassed": 1, "correctPicks": 2, "exactSkillScores": 0, "status": "ALIVE" | "ELIMINATED" | "WINNER" }] }
+```
+`items` — 0–3 элемента; витринного турнира нет — `{ "tournament": null, "items": [] }`. Аватаров нет (в схеме их нет; `User.image` публично не отдаётся).
+
+**Ожидаемые значения сразу после `seed` (§7, `now = 2027-03-10T12:00:00Z`)** — для BE-45:
+- `upcoming`: `r2m1`, `r2m2` (`now+3h`, порядок по `id`), `basket1` (`now+5h`), матч `tOpenR1` (`now+1d+6h`) — 4 элемента, все `SCHEDULED`, счёт `null`. `liveToday`, `pendingToday`, `fake1` (без раунда) и `cancelledToday` не попадают. `league = "Seed League"`, `competition = null`.
+- `results`: `r1m1` и `r1m2` (`now−18h`; `playersCount = 2`, `eliminatedCount = 0`), затем матч `tFinR1` (`now−5d`, `HOME 1-0`; `playersCount = 2`, `eliminatedCount = 0` — `p7`/`p8` ошиблись, но они `WINNER`).
+- `next-deadline`: турнир `tRunning` (`aliveCount = 2`, `prizePool = "50.00"`), раунд `tRunR2` (`index = 2`, `lockAt = now+2h`), `matches` = `r2m1`, `r2m2`.
+- `stats`: `players = 8`, `alivePlayers = 2`, `activeTournaments = 3`, `prizePool = "250.00"` (`tOpen` 100.00 + `tOpenBasket` 100.00 + `tRunning` 50.00), `prizesPaid = "0.00"`, `featuredTournamentId` = `tRunning`.
+- `leaderboard/top`: турнир `tRunning`, 2 элемента (`SeedAlpha` и `Player-…` у `p2`), оба `ALIVE`, `roundsPassed = 1`, `correctPicks = 2`.
 
 ## 5. Tracking Links (публичная часть)
 
