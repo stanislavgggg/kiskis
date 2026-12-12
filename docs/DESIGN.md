@@ -67,7 +67,7 @@ success #5BD08A (ALIVE, PAID, LIVE), danger #FF6B66 (ELIMINATED, ошибки), 
 `base` 0–479 (проектируем здесь), `sm` 480, `md` 768, `lg` 1024, `xl` 1280. Рамка контента max 1200 px; колонка текста игрока ≤768 px.
 - **Шапка** (64 px, на линиях): логотип слева | Tournaments · Leaderboard · Rules (≥md; <md — нижний таб-бар) | справа **лаймовый «Sign in» во всю высоту шапки** (гость) или квадрат-аватар 64×64 с инициалом (залогиненный → `/profile`, активный = лайм). Красной точки «NEXT» нет. Challenges не показываем (Phase 2).
 - **Футер** на линиях: ячейка «вордмарк + «18+ Free to play. No purchases. Prizes are provided by LastPick.»» и ячейка ссылок (Rules; Support/Telegram — только если заданы `NEXT_PUBLIC_SUPPORT_URL` / `NEXT_PUBLIC_TELEGRAM_URL`).
-- Админка: <md — drawer, ≥md — боковая панель 240 px; те же токены.
+- Админка: отдельная тема `.admin-theme` («Command Deck», GGG-157): `docs/design/admin-tokens.json`, `screens/admin.md` v2; токены игрока в админке не действуют.
 
 ## 6. Компоненты shadcn/ui
 Базовые: `button, card, badge, input, label, form, select, tabs, table, dialog, alert-dialog, sheet, dropdown-menu, toast (sonner), skeleton, alert, switch, tooltip, avatar, progress, separator, pagination` — все с radius 0 и токенами §2 автоматически.

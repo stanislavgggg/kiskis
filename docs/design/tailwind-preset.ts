@@ -41,9 +41,20 @@ const preset: Partial<Config> = {
         success: hsl('--success'),
         warning: hsl('--warning'),
         info: hsl('--info'),
+        attention: hsl('--attention'),
+        selected: hsl('--selected'),
+        'line-strong': hsl('--line-strong'),
       },
       // Радиус 0 для всех компонентов; круглые элементы (аватар, точка) — `rounded-full`.
-      borderRadius: { none: '0', sm: '0', md: '0', lg: '0', xl: '0', '2xl': '0' },
+      // sm/md/lg читают переменные: у игрока 0 (:root), в админке 3/4/6px (.admin-theme, GGG-157).
+      borderRadius: {
+        none: '0',
+        sm: 'var(--radius-sm, 0px)',
+        md: 'var(--radius-md, 0px)',
+        lg: 'var(--radius-lg, 0px)',
+        xl: '0',
+        '2xl': '0',
+      },
       fontFamily: {
         sans: ['var(--font-sans)', 'Inter', 'system-ui', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
@@ -58,6 +69,7 @@ const preset: Partial<Config> = {
       },
       letterSpacing: { label: '2.8px' },
       boxShadow: { DEFAULT: 'none', sm: 'none', md: 'none', lg: 'none', xl: 'none', '2xl': 'none' },
+      height: { row: 'var(--admin-row-h, 36px)', control: 'var(--admin-control-h, 32px)', topbar: 'var(--admin-topbar-h, 48px)' },
       minHeight: { touch: '44px', button: '46px' },
       minWidth: { touch: '44px' },
       keyframes: { shimmer: { '100%': { transform: 'translateX(100%)' } } },
