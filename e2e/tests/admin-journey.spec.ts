@@ -298,8 +298,10 @@ test.describe('Админка: 6 разделов', () => {
     void seeded;
     test.skip(testInfo.project.name !== 'mobile', 'только mobile-проект');
     const overflow = async (label: string) => {
-      const r = await admin.evaluate(() => {
-        const iw = window.innerWidth;
+      // Ширина экрана фиксируется из конфига проекта: при isMobile Chromium уменьшает масштаб под широкий
+      // документ и window.innerWidth растёт вместе с контентом, поэтому с ним проверка проходила бы всегда.
+      const viewportWidth = admin.viewportSize()!.width;
+      const r = await admin.evaluate((iw) => {
         // Элементы, реально выходящие за край страницы. Содержимое прокручиваемых контейнеров (ячейки таблицы)
         // не считаем, кроме абсолютных потомков без позиционированного предка внутри скролла — они утекают.
         const clips = (v: string) => v !== 'visible';
@@ -320,7 +322,7 @@ test.describe('Админка: 6 разделов', () => {
               `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 80)}[testid=${e.dataset.testid ?? ''}] right=${Math.round(e.getBoundingClientRect().right)}`,
           );
         return { sw: document.documentElement.scrollWidth, iw, off };
-      });
+      }, viewportWidth);
       expect(
         r.sw,
         `${label}: scrollWidth ${r.sw} > ${r.iw}; выходят за край: ${r.off.join(' | ')}`,
