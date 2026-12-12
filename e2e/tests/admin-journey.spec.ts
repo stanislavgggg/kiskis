@@ -345,8 +345,9 @@ test.describe('Админка: 6 разделов', () => {
     await expect(dlg).toBeVisible();
     const box = await dlg.boundingBox();
     const vw = admin.viewportSize()!.width;
-    expect(box!.x).toBeGreaterThanOrEqual(-1);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(vw + 1);
+    const geo = `dialog x=${Math.round(box!.x)} w=${Math.round(box!.width)} vw=${vw}`;
+    expect(box!.x, geo).toBeGreaterThanOrEqual(-1);
+    expect(box!.x + box!.width, geo).toBeLessThanOrEqual(vw + 1);
     await overflow('/admin/tracking + dialog');
   });
 });
