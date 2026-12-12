@@ -6,6 +6,7 @@ import { Wordmark } from '@/components/brand/wordmark';
 import { auth } from '@/server/auth/auth';
 import { NavLink } from './nav-link';
 import { SiteFooter } from './site-footer';
+import { UserMenu } from './user-menu';
 
 /** Сессия для шапки: любая ошибка (нет env/БД) = гость, шапка не должна ронять страницу. */
 async function headerUser(): Promise<{ initial: string } | null> {
@@ -65,15 +66,7 @@ export async function PlayerShell({
           </nav>
           <div className="ml-auto flex items-stretch">
             {user ? (
-              <NavLink
-                href="/profile"
-                data-testid="header-avatar"
-                className="flex w-16 items-center justify-center border-l bg-background text-lg font-bold text-foreground hover:bg-olive"
-                activeClassName="bg-primary text-primary-foreground hover:bg-primary-hover"
-              >
-                <span aria-hidden>{user.initial}</span>
-                <span className="sr-only">{t('nav.profile')}</span>
-              </NavLink>
+              <UserMenu initial={user.initial} />
             ) : (
               <Link
                 href="/signin"
