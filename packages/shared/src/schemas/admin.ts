@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MATCH_DAYS_MAX_RANGE, attentionReasonSchema, seasonSchema } from '../competitions';
+import { MATCH_DAYS_MAX_RANGE, attentionReasonSchema } from '../competitions';
 import {
   cuid,
   isoDate,

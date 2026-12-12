@@ -1,22 +1,36 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { getPrisma } from '@kiskis/db';
-import { createSportsProvider } from '@kiskis/engine';
-import { OffsetClock, createClock, loadConfig } from '@kiskis/shared';
-import { SYNC_JOB, TICK_JOB, TICK_QUEUE, processJob, type WorkerDeps } from './tick';
+import { DbQuotaGate, createSportsProvider } from '@kiskis/engine';
+import { COMPETITIONS_IMPORT_CRON, OffsetClock, createClock, loadConfig } from '@kiskis/shared';
+import {
+  COMPETITIONS_IMPORT_JOB,
+  SYNC_JOB,
+  TICK_JOB,
+  TICK_QUEUE,
+  onWorkerStart,
+  processJob,
+  type WorkerDeps,
+} from './tick';
 
 const config = loadConfig();
 const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
 
 const clock = createClock(config.APP_ENV, connection);
+const db = getPrisma();
 const provider = createSportsProvider({
   appEnv: config.APP_ENV,
   apiKey: config.API_SPORTS_KEY,
   store: connection,
+  // Каждый запрос к провайдеру проходит через дневной счётчик квоты (API_CONTRACT §8).
+  quota: new DbQuotaGate(db, clock, {
+    budget: config.API_SPORTS_DAILY_BUDGET,
+    reserve: config.API_SPORTS_QUOTA_RESERVE,
+  }),
 });
 
 const deps: WorkerDeps = {
-  db: getPrisma(),
+  db,
   clock,
   refreshClock: clock instanceof OffsetClock ? () => clock.refresh() : undefined,
   appEnv: config.APP_ENV,
@@ -32,6 +46,16 @@ const queue = new Queue(TICK_QUEUE, { connection });
 await queue.upsertJobScheduler('tick-schedule', { every: TICK_EVERY_MS }, { name: TICK_JOB });
 if (provider) {
   await queue.upsertJobScheduler('sync-schedule', { every: SYNC_EVERY_MS }, { name: SYNC_JOB });
+  // Ежедневный импорт tracked-соревнований: 03:00 UTC реального времени (окно и «сегодня» — по Clock).
+  await queue.upsertJobScheduler(
+    'competitions-import-schedule',
+    { pattern: COMPETITIONS_IMPORT_CRON, tz: 'UTC' },
+    { name: COMPETITIONS_IMPORT_JOB },
+  );
+  // Набор по умолчанию + догоняющий запуск: пропущенный из-за простоя запуск в 03:00 не ждёт сутки.
+  if (await onWorkerStart(deps)) {
+    await queue.add(COMPETITIONS_IMPORT_JOB, {}, { removeOnComplete: true, removeOnFail: 100 });
+  }
 } else {
   console.warn('[worker] SportsProvider not configured (API_SPORTS_KEY missing): sync disabled');
 }

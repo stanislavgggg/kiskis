@@ -34,6 +34,7 @@ export async function seed(
     matches: {} as Record<string, string>,
     links: {} as Record<string, string>,
     payouts: {} as Record<string, string>,
+    competitions: {} as Record<string, string>,
   };
   const id = (group: keyof typeof ids, key: string) => (ids[group][key] = `seed-${group}-${key}`);
 
@@ -279,6 +280,25 @@ export async function seed(
       await match('liveToday', { startsAt: at(-30 * 60_000), status: 'LIVE' });
       await match('pendingYesterday', { startsAt: at(-20 * H) });
       await match('cancelledToday', { startsAt: at(6 * H), status: 'CANCELLED' });
+      // GGG-117: соревнования (tracked) и привязка fake1 к `competitions.epl` со снимком провайдера = матч.
+      const competition = (
+        key: string,
+        data: Omit<Prisma.CompetitionUncheckedCreateInput, 'id' | 'provider' | 'isTracked'>,
+      ) =>
+        tx.competition.create({
+          data: {
+            id: id('competitions', key),
+            provider: 'fake',
+            isTracked: true,
+            lastSyncedAt: null,
+            createdAt: at(-8 * D),
+            updatedAt: at(-8 * D),
+            ...data,
+          },
+        });
+      const epl = await competition('epl', SEED_COMPETITIONS[0]!);
+      await competition('ucl', SEED_COMPETITIONS[1]!);
+      await competition('nba', SEED_COMPETITIONS[2]!);
       await match('fake1', {
         source: 'API',
         provider: 'fake',
@@ -287,6 +307,13 @@ export async function seed(
         home: 'Fake Home',
         away: 'Fake Away',
         startsAt: at(1 * D),
+        competitionId: epl.id,
+        season: '2026',
+        stage: 'Regular Season - 28',
+        venue: 'Seed Arena',
+        providerStatus: 'SCHEDULED',
+        providerStartsAt: at(1 * D),
+        providerSyncedAt: now,
       });
     },
     { timeout: 60_000 },
@@ -294,24 +321,105 @@ export async function seed(
 
   // Fake-провайдер (Redis) и время — после успешной транзакции.
   await provider.clear();
-  await provider.setFixture('fake-1', {
+  for (const c of SEED_COMPETITIONS)
+    await provider.setCompetition(c.externalId, {
+      sport: c.sport,
+      type: c.type,
+      name: c.name,
+      country: c.country ?? undefined,
+      currentSeason: c.currentSeason!,
+    });
+  await provider.setCompetition('fake-cup2', {
     sport: 'FOOTBALL',
+    type: 'CUP',
+    name: 'Seed National Cup',
+    country: 'England',
+    currentSeason: '2026',
+  });
+  const fx = (
+    externalId: string,
+    competitionExternalId: string,
+    startsAt: Date,
+    over: Partial<Parameters<FakeSportsProvider['setFixture']>[1]> = {},
+  ) => {
+    const comp = SEED_COMPETITIONS.find((c) => c.externalId === competitionExternalId);
+    return provider.setFixture(externalId, {
+      sport: comp?.sport ?? 'FOOTBALL',
+      league: comp?.name ?? 'Seed National Cup',
+      home: `${externalId} Home`,
+      away: `${externalId} Away`,
+      startsAt: startsAt.toISOString(),
+      status: 'SCHEDULED',
+      competitionExternalId,
+      season: comp?.currentSeason ?? '2026',
+      ...over,
+    });
+  };
+  await fx('fake-1', 'fake-epl', at(1 * D), {
     league: 'Fake League',
     home: 'Fake Home',
     away: 'Fake Away',
-    startsAt: at(1 * D).toISOString(),
-    status: 'SCHEDULED',
+    stage: 'Regular Season - 28',
+    venue: 'Seed Arena',
   });
+  await fx('fake-epl-2', 'fake-epl', at(-3 * D), {
+    status: 'FINISHED',
+    winner: 'HOME',
+    homeScore: 2,
+    awayScore: 1,
+    stage: 'Regular Season - 27',
+  });
+  await fx('fake-epl-3', 'fake-epl', at(10 * D), { stage: 'Regular Season - 29' });
+  await fx('fake-epl-old', 'fake-epl', at(-10 * D), {
+    status: 'FINISHED',
+    winner: 'HOME',
+    homeScore: 1,
+    awayScore: 0,
+  });
+  await fx('fake-epl-far', 'fake-epl', at(40 * D));
+  await fx('fake-ucl-1', 'fake-ucl', at(5 * D), { stage: 'Quarter-finals', venue: 'Seed Dome' });
+  await fx('fake-nba-1', 'fake-nba', at(1 * D + 2 * H));
+  await fx('fake-cup2-1', 'fake-cup2', at(2 * D));
   await sim.setNow(now);
   return { now: now.toISOString(), ids };
 }
+
+/** Соревнования seed (GGG-117, API_CONTRACT §7): ключи `competitions.epl|ucl|nba`. */
+const SEED_COMPETITIONS = [
+  {
+    externalId: 'fake-epl',
+    sport: 'FOOTBALL',
+    type: 'LEAGUE',
+    name: 'Seed Premier',
+    country: 'England',
+    currentSeason: '2026',
+  },
+  {
+    externalId: 'fake-ucl',
+    sport: 'FOOTBALL',
+    type: 'CUP',
+    name: 'Seed Champions Cup',
+    country: 'World',
+    currentSeason: '2026',
+  },
+  {
+    externalId: 'fake-nba',
+    sport: 'BASKETBALL',
+    type: 'LEAGUE',
+    name: 'Seed Hoops League',
+    country: 'USA',
+    currentSeason: '2026-2027',
+  },
+] as const satisfies readonly Omit<Prisma.CompetitionUncheckedCreateInput, 'provider'>[];
 
 /** Удаляет игровые данные и всех PLAYER; ADMIN и журнал аудита остаются. */
 async function clearGameData(tx: Prisma.TransactionClient): Promise<void> {
   await tx.prediction.deleteMany();
   await tx.payout.deleteMany();
   await tx.entry.deleteMany();
-  await tx.match.deleteMany();
+  await tx.match.deleteMany(); // MatchSyncLog — каскадом
+  await tx.competition.deleteMany();
+  await tx.providerUsage.deleteMany();
   await tx.round.deleteMany();
   await tx.tournament.deleteMany();
   await tx.trackingClick.deleteMany();

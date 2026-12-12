@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '@kiskis/db';
-import { FakeSportsProvider, type FakeProviderStore } from '@kiskis/engine';
+import { DbQuotaGate, FakeSportsProvider, type FakeProviderStore } from '@kiskis/engine';
 import { setTestDeps, type Deps, type SimulatorControl } from '@/server/deps';
 import * as dashboard from '../admin/dashboard/route';
 import * as clock from './simulator/clock/route';
@@ -9,6 +9,11 @@ import * as result from './simulator/matches/[id]/result/route';
 import * as settle from './simulator/rounds/[roundId]/settle/route';
 import * as fixtures from './simulator/provider/fixtures/[externalId]/route';
 import * as providerSync from './simulator/provider/sync/route';
+import * as providerCompetition from './simulator/provider/competitions/[externalId]/route';
+import * as importTracked from './simulator/provider/import-tracked/route';
+import * as providerUsage from './simulator/provider/usage/route';
+import * as adminCompetitions from '../admin/competitions/route';
+import * as adminMatches from '../admin/matches/route';
 import * as seedRoute from './simulator/seed/route';
 import * as loginAs from './simulator/login-as/route';
 import {
@@ -29,7 +34,7 @@ import {
 
 type Handler = Parameters<typeof call>[0];
 
-/** Все 8 путей контракта §7: [название, handler, метод, корректное тело]. */
+/** Все пути контракта §7: [название, handler, метод, корректное тело]. */
 const ENDPOINTS: [string, Handler, string, unknown, Record<string, string>][] = [
   ['clock', clock.POST, 'POST', { shiftSeconds: 60 }, {}],
   ['clock/reset', clockReset.POST, 'POST', undefined, {}],
@@ -50,6 +55,15 @@ const ENDPOINTS: [string, Handler, string, unknown, Record<string, string>][] = 
     { externalId: 'f' },
   ],
   ['provider/sync', providerSync.POST, 'POST', undefined, {}],
+  [
+    'provider/competitions/:externalId',
+    providerCompetition.PUT,
+    'PUT',
+    { sport: 'FOOTBALL', type: 'LEAGUE', name: 'N', currentSeason: '2026' },
+    { externalId: 'c' },
+  ],
+  ['provider/import-tracked', importTracked.POST, 'POST', undefined, {}],
+  ['provider/usage', providerUsage.PUT, 'PUT', { provider: 'fake', requests: 1 }, {}],
   ['seed', seedRoute.POST, 'POST', {}, {}],
   ['login-as', loginAs.POST, 'POST', { userId: 'x' }, {}],
 ];
@@ -86,8 +100,14 @@ const control: SimulatorControl = {
 };
 
 function useDeps() {
-  provider = new FakeSportsProvider('staging', new MemStore());
+  provider = new FakeSportsProvider(
+    'staging',
+    new MemStore(),
+    undefined,
+    new DbQuotaGate(db, fakeClock, { budget: 100, reserve: 20 }),
+  );
   const deps: Deps = {
+    quotaConfig: { budget: 100, reserve: 20 },
     db,
     clock: fakeClock,
     getSessionUserId: getSession,
@@ -326,6 +346,7 @@ describe.skipIf(!hasDb)('simulator: действия', () => {
       updated: 0,
       skippedOverridden: 0,
       skippedLocked: 0,
+      quotaExhausted: false,
     });
     res = await post(providerSync.POST);
     expect(await res.json()).toEqual({
@@ -333,6 +354,7 @@ describe.skipIf(!hasDb)('simulator: действия', () => {
       updated: 0,
       skippedOverridden: 0,
       skippedLocked: 0,
+      quotaExhausted: false,
     });
 
     const m = await db.match.findFirstOrThrow({ where: { externalId: 'sim-1' } });
@@ -411,6 +433,7 @@ async function snapshot() {
     predictions: await db.prediction.findMany({ orderBy: { id: 'asc' }, omit: { id: true } }),
     payouts: await db.payout.findMany({ orderBy: { id: 'asc' } }),
     links: await db.trackingLink.findMany({ orderBy: { id: 'asc' } }),
+    competitions: await db.competition.findMany({ orderBy: { id: 'asc' } }),
     clicks: await db.trackingClick.findMany({ orderBy: { id: 'asc' }, omit: { id: true } }),
   });
 }
@@ -547,6 +570,215 @@ describe.skipIf(!hasDb)('simulator: seed (BE-20)', () => {
       updated: 0,
       skippedOverridden: 0,
       skippedLocked: 0,
+      quotaExhausted: false,
     });
   });
 });
+
+describe.skipIf(!hasDb)(
+  'simulator: Match Center — seed, import-tracked, квота (BE-34, BE-36)',
+  () => {
+    let adminId: string;
+    const post = (h: Handler, body?: unknown) => call(h, { method: 'POST', body, user: adminId });
+    const put = (h: Handler, body: unknown, externalId?: string) =>
+      call(h, { method: 'PUT', body, user: adminId, params: externalId ? { externalId } : {} });
+    const requests = async () =>
+      (await db.providerUsage.findFirst({ where: { provider: 'fake' } }))?.requests ?? 0;
+
+    beforeEach(async () => {
+      await resetDb();
+      useDeps();
+      fakeClock.set(new Date('2030-01-01T00:00:00Z'));
+      vi.stubEnv('APP_ENV', 'staging');
+      adminId = (await mkAdmin()).id;
+    });
+
+    it('seed: competitions.epl/ucl/nba (tracked) и fake1 с метаданными и снимком', async () => {
+      const { ids } = await (await post(seedRoute.POST, {})).json();
+      expect(Object.keys(ids.competitions)).toEqual(['epl', 'ucl', 'nba']);
+      const epl = await db.competition.findUniqueOrThrow({ where: { id: ids.competitions.epl } });
+      expect(epl).toMatchObject({
+        provider: 'fake',
+        externalId: 'fake-epl',
+        sport: 'FOOTBALL',
+        type: 'LEAGUE',
+        name: 'Seed Premier',
+        country: 'England',
+        currentSeason: '2026',
+        isTracked: true,
+        lastSyncedAt: null,
+      });
+      expect(
+        await db.competition.findUniqueOrThrow({ where: { id: ids.competitions.nba } }),
+      ).toMatchObject({ sport: 'BASKETBALL', currentSeason: '2026-2027' });
+      expect(await db.competition.count()).toBe(3);
+      const fake1 = await db.match.findUniqueOrThrow({ where: { id: ids.matches.fake1 } });
+      expect(fake1).toMatchObject({
+        competitionId: ids.competitions.epl,
+        season: '2026',
+        stage: 'Regular Season - 28',
+        venue: 'Seed Arena',
+        providerStatus: 'SCHEDULED',
+      });
+      expect(fake1.providerStartsAt?.toISOString()).toBe(fake1.startsAt.toISOString());
+      // каталог fake-провайдера: fake-cup2 есть, в БД его нет
+      const cat = await provider.searchCompetitions({ sport: 'FOOTBALL' });
+      expect(cat.map((c) => c.externalId).sort()).toEqual(['fake-cup2', 'fake-epl', 'fake-ucl']);
+      expect(await db.competition.count({ where: { externalId: 'fake-cup2' } })).toBe(0);
+    });
+
+    it('import-tracked после seed: created = 4, окно −7…+30 д, counts, 3 запроса, без AdminAuditLog; повтор — нули', async () => {
+      const { ids } = await (await post(seedRoute.POST, {})).json();
+      const auditBefore = (await auditRows()).length;
+      const res = await post(importTracked.POST);
+      const body = await res.json();
+      expect(res.status).toBe(200);
+      expect(body.competitions).toHaveLength(3);
+      expect(
+        body.competitions.reduce((n: number, c: { created: number }) => n + c.created, 0),
+      ).toBe(4);
+      expect(body.competitions.every((c: { error: unknown }) => c.error === null)).toBe(true);
+      const got = await db.match.findMany({
+        where: { externalId: { startsWith: 'fake-' }, NOT: { externalId: 'fake-1' } },
+        orderBy: { externalId: 'asc' },
+      });
+      expect(got.map((m) => m.externalId)).toEqual([
+        'fake-epl-2',
+        'fake-epl-3',
+        'fake-nba-1',
+        'fake-ucl-1',
+      ]);
+      const ucl = got.find((m) => m.externalId === 'fake-ucl-1')!;
+      expect(ucl).toMatchObject({ stage: 'Quarter-finals', venue: 'Seed Dome', season: '2026' });
+      expect(ucl.competitionId).toBe(ids.competitions.ucl);
+      expect(await requests()).toBe(3);
+      expect(
+        await db.matchSyncLog.count({ where: { trigger: 'SIMULATOR', kind: 'CREATED' } }),
+      ).toBe(4);
+      expect((await auditRows()).length).toBe(auditBefore);
+      const list = await (await call(adminCompetitions.GET, { user: adminId })).json();
+      const counts = Object.fromEntries(
+        list.items.map((c: { id: string; counts: object }) => [c.id, c.counts]),
+      );
+      expect(counts[ids.competitions.epl]).toEqual({ past: 1, upcoming: 2 });
+      expect(counts[ids.competitions.ucl]).toEqual({ past: 0, upcoming: 1 });
+      expect(counts[ids.competitions.nba]).toEqual({ past: 0, upcoming: 1 });
+      const lastSyncedAt = list.items[0].lastSyncedAt;
+      expect(lastSyncedAt).toBe('2027-03-10T12:00:00.000Z');
+      const again = await (await post(importTracked.POST)).json();
+      expect(
+        again.competitions.every(
+          (c: { created: number; updated: number }) => c.created === 0 && c.updated === 0,
+        ),
+      ).toBe(true);
+      expect(await db.match.count({ where: { externalId: { startsWith: 'fake-' } } })).toBe(5);
+      // fake-cup2 не отслеживается — не импортируется
+      expect(await db.match.count({ where: { externalId: 'fake-cup2-1' } })).toBe(0);
+    });
+
+    it('PUT provider/usage + квота: при 80 обычные операции 429, синк живых — 200; при 100 — quotaExhausted', async () => {
+      const { ids } = await (await post(seedRoute.POST, {})).json();
+      expect((await put(providerUsage.PUT, { provider: 'fake', requests: 80 })).status).toBe(200);
+      const row = await db.providerUsage.findFirstOrThrow({ where: { provider: 'fake' } });
+      expect(row.requests).toBe(80);
+      const sync = await post(providerSync.POST);
+      expect(await sync.json()).toMatchObject({ quotaExhausted: false });
+      expect(await requests()).toBeGreaterThan(80);
+      const imp = await (await post(importTracked.POST)).json();
+      expect(
+        imp.competitions.every((c: { error: string }) => c.error === 'PROVIDER_QUOTA_EXHAUSTED'),
+      ).toBe(true);
+      expect(
+        (await db.competition.findUniqueOrThrow({ where: { id: ids.competitions.epl } }))
+          .lastSyncError,
+      ).toBe('PROVIDER_QUOTA_EXHAUSTED');
+      await put(providerUsage.PUT, { provider: 'fake', requests: 100 });
+      const sync2 = await (await post(providerSync.POST)).json();
+      expect(sync2).toEqual({
+        created: 0,
+        updated: 0,
+        skippedOverridden: 0,
+        skippedLocked: 0,
+        quotaExhausted: true,
+      });
+      expect((await put(providerUsage.PUT, { provider: 'fake', requests: -1 })).status).toBe(400);
+      expect((await put(providerUsage.PUT, { requests: 1 })).status).toBe(400);
+      await put(providerUsage.PUT, { provider: 'fake', requests: 5, remainingReported: 0 });
+      expect(
+        (await db.providerUsage.findFirstOrThrow({ where: { provider: 'fake' } }))
+          .remainingReported,
+      ).toBe(0);
+    });
+
+    it('PUT provider/competitions: каталог обновляется, строку Competition в БД не создаёт; валидация', async () => {
+      await post(seedRoute.POST, {});
+      const body = { sport: 'FOOTBALL', type: 'CUP', name: 'New Cup', currentSeason: '2027' };
+      expect((await put(providerCompetition.PUT, body, 'fake-new')).status).toBe(200);
+      expect((await provider.getCompetition('FOOTBALL', 'fake-new'))?.name).toBe('New Cup');
+      expect(await db.competition.count({ where: { externalId: 'fake-new' } })).toBe(0);
+      expect(
+        (await put(providerCompetition.PUT, { ...body, currentSeason: '27/28' }, 'x')).status,
+      ).toBe(400);
+      expect((await put(providerCompetition.PUT, { ...body, type: 'X' }, 'x')).status).toBe(400);
+    });
+
+    it('PUT provider/fixtures принимает метаданные соревнования; импорт применяет stage/venue', async () => {
+      await post(seedRoute.POST, {});
+      const r = await put(
+        fixtures.PUT,
+        {
+          sport: 'FOOTBALL',
+          league: 'Seed Premier',
+          home: 'X',
+          away: 'Y',
+          startsAt: '2027-03-12T12:00:00.000Z',
+          status: 'SCHEDULED',
+          competitionExternalId: 'fake-epl',
+          season: '2026',
+          stage: 'Final',
+          venue: 'Wembley',
+        },
+        'fake-epl-new',
+      );
+      expect(r.status).toBe(200);
+      expect(
+        (
+          await put(
+            fixtures.PUT,
+            {
+              sport: 'FOOTBALL',
+              league: 'L',
+              home: 'X',
+              away: 'Y',
+              startsAt: null,
+              status: 'POSTPONED',
+              stage: 's'.repeat(121),
+            },
+            'x',
+          )
+        ).status,
+      ).toBe(400);
+      await post(importTracked.POST);
+      const m = await db.match.findFirstOrThrow({ where: { externalId: 'fake-epl-new' } });
+      expect(m).toMatchObject({ stage: 'Final', venue: 'Wembley' });
+      // provider/sync не создаёт матчи с competitionExternalId (только импорт соревнований)
+      await put(
+        fixtures.PUT,
+        {
+          sport: 'FOOTBALL',
+          league: 'L',
+          home: 'P',
+          away: 'Q',
+          startsAt: '2027-03-12T12:00:00.000Z',
+          status: 'SCHEDULED',
+          competitionExternalId: 'fake-epl',
+          season: '2026',
+        },
+        'only-via-import',
+      );
+      await post(providerSync.POST);
+      expect(await db.match.count({ where: { externalId: 'only-via-import' } })).toBe(0);
+      void adminMatches;
+    });
+  },
+);

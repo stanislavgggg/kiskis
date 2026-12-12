@@ -346,7 +346,8 @@ function addResult(total: SyncResult, r: SyncResult): void {
 }
 
 /**
- * Обновляет известные матчи провайдера (SCHEDULED/LIVE вокруг `now`, не из SETTLED-раундов).
+ * Обновляет известные матчи провайдера (SCHEDULED/LIVE вокруг `now`, не из SETTLED-раундов) и снимок провайдера
+ * у матчей с override (игровые поля таких матчей синк не меняет).
  * Новые матчи не создаёт — их приносят импорт админа и ежедневный импорт tracked-соревнований.
  * Запросы идут с приоритетом `live` (резерв квоты отдан этому синку).
  */
@@ -356,18 +357,35 @@ export async function syncTrackedMatches(
   clock: Clock,
   trigger: SyncTriggerName = 'LIVE_SYNC',
 ): Promise<SyncResult> {
+  return (await syncTrackedInternal(db, provider, clock, trigger, new Set())).result;
+}
+
+/** `handled` пополняется ключами `provider:externalId` уже опрошенных матчей (чтобы не применять фикстуру дважды). */
+async function syncTrackedInternal(
+  db: Db,
+  provider: SportsProvider,
+  clock: Clock,
+  trigger: SyncTriggerName,
+  handled: Set<string>,
+): Promise<{ result: SyncResult }> {
   const now = clock.now();
   const rows = await db.match.findMany({
     where: {
       provider: { not: null },
       externalId: { not: null },
-      status: { in: ['SCHEDULED', 'LIVE'] },
-      overriddenAt: null,
       startsAt: {
         gte: new Date(now.getTime() - TRACK_PAST_MS),
         lte: new Date(now.getTime() + TRACK_FUTURE_MS),
       },
-      OR: [{ roundId: null }, { round: { status: { not: 'SETTLED' } } }],
+      OR: [
+        // Активные матчи (не из SETTLED-раундов) — их синк выравнивает по провайдеру.
+        {
+          status: { in: ['SCHEDULED', 'LIVE'] },
+          OR: [{ roundId: null }, { round: { status: { not: 'SETTLED' } } }],
+        },
+        // Матчи с override: игровые поля не меняются, но снимок провайдера обновляется — для очереди «Требует внимания».
+        { overriddenAt: { not: null } },
+      ],
     },
     select: { sport: true, provider: true, externalId: true },
   });
@@ -382,9 +400,10 @@ export async function syncTrackedMatches(
   const total = emptySyncResult();
   for (const [sport, ids] of bySport) {
     const fixtures = await provider.fetchByExternalIds(sport, ids, { priority: 'live' });
+    for (const f of fixtures) handled.add(`${f.provider}:${f.externalId}`);
     addResult(total, await syncFixtures(db, fixtures, { create: false, trigger, clock }));
   }
-  return total;
+  return { result: total };
 }
 
 /**
@@ -401,8 +420,9 @@ export async function runSyncIteration(
 ): Promise<SyncResult> {
   const trigger = opts.trigger ?? 'LIVE_SYNC';
   const total = emptySyncResult();
+  const handled = new Set<string>();
   try {
-    addResult(total, await syncTrackedMatches(db, provider, clock, trigger));
+    addResult(total, (await syncTrackedInternal(db, provider, clock, trigger, handled)).result);
     if (opts.createFromWindow) {
       const now = clock.now();
       for (const sport of ['FOOTBALL', 'BASKETBALL'] as const) {
@@ -415,7 +435,7 @@ export async function runSyncIteration(
             },
             { priority: 'live' },
           )
-        ).filter((f) => !f.competitionExternalId);
+        ).filter((f) => !f.competitionExternalId && !handled.has(`${f.provider}:${f.externalId}`));
         addResult(total, await syncFixtures(db, fixtures, { create: true, trigger, clock }));
       }
     }
