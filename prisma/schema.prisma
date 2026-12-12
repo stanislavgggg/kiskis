@@ -377,6 +377,8 @@ enum AdminAction {
   COMPETITION_SYNC
   MATCH_RESCHEDULE
   MATCH_RESYNC
+  // GGG-164: удаление раунда черновика в мастере турнира (API_CONTRACT §6)
+  ROUND_DELETE
 }
 
 model AdminAuditLog {

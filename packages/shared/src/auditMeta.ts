@@ -62,12 +62,21 @@ export const AUDIT_META_SCHEMAS = {
     newLockAt: isoDate,
   }),
   ROUND_MATCHES_SET: meta({ before: ids, after: ids }),
+  /** GGG-164: удаление раунда черновика (только DRAFT), с перенумерацией следующих. */
+  ROUND_DELETE: meta({
+    index: z.number().int(),
+    lockAt: isoDate,
+    matchIds: ids,
+    reindexed: z.array(z.object({ roundId: cuid, from: z.number().int(), to: z.number().int() })),
+  }),
   TOURNAMENT_CREATE: meta({}),
   TOURNAMENT_UPDATE: meta({ changes }),
   TOURNAMENT_STATUS: meta({
     from: z.string(),
     to: z.string(),
     winnerEntryIds: ids.optional(),
+    /** GGG-164: публикация мастером (`POST .../publish`) — `"publish"`. */
+    via: z.literal('publish').optional(),
   }),
   TOURNAMENT_DELETE: meta({}),
   USER_BAN: meta({ eliminatedEntryIds: ids, deletedPayoutIds: ids }),
