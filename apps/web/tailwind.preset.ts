@@ -1,12 +1,11 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * Tailwind preset LastPick (mobile-first, тёмная тема по умолчанию).
- * Подключение: `presets: [require("../../docs/design/tailwind-preset")]` или копия в packages/shared/ui.
- * CSS-переменные (см. tokens.json -> shadcnVars) кладутся в globals.css:
- *   :root { dark-значения }  .light { light-значения }
- * Тёмная тема — по умолчанию, поэтому :root содержит тёмную палитру.
- * Шрифт: Inter через next/font (--font-sans). Моно — системный, только для адресов/кодов; числа — `tabular-nums`.
+ * Tailwind preset LastPick v2 (GGG-92, референс Olympiq): mobile-first, тёмная тема по умолчанию.
+ * Копия этого файла — apps/web/tailwind.preset.ts (держим идентичными).
+ * Цвета берутся из CSS-переменных (globals.css; значения — tokens.json -> shadcnVars).
+ * Радиус 0 везде; тени и glow убраны; золота нет; акцент один — лайм.
+ * Шрифт: Inter (ось opsz = «Inter Display» на крупных кеглях) через next/font (--font-sans).
  */
 const hsl = (v: string) => `hsl(var(${v}) / <alpha-value>)`;
 
@@ -21,73 +20,54 @@ const preset: Partial<Config> = {
     },
     extend: {
       colors: {
-        line: { DEFAULT: 'var(--line)', strong: 'var(--line-strong)' },
-        border: 'var(--line)',
+        line: hsl('--line'),
+        border: hsl('--line'),
         input: hsl('--input'),
         ring: hsl('--ring'),
         background: hsl('--background'),
         foreground: hsl('--foreground'),
-        primary: { DEFAULT: hsl('--primary'), foreground: hsl('--primary-foreground') },
+        primary: {
+          DEFAULT: hsl('--primary'),
+          hover: hsl('--primary-hover'),
+          foreground: hsl('--primary-foreground'),
+        },
         secondary: { DEFAULT: hsl('--secondary'), foreground: hsl('--secondary-foreground') },
         destructive: { DEFAULT: hsl('--destructive'), foreground: hsl('--destructive-foreground') },
         muted: { DEFAULT: hsl('--muted'), foreground: hsl('--muted-foreground') },
         accent: { DEFAULT: hsl('--accent'), foreground: hsl('--accent-foreground') },
         popover: { DEFAULT: hsl('--popover'), foreground: hsl('--popover-foreground') },
         card: { DEFAULT: hsl('--card'), foreground: hsl('--card-foreground') },
-        dim: hsl('--dim'),
-        gold: hsl('--gold'),
+        olive: hsl('--olive'),
         success: hsl('--success'),
         warning: hsl('--warning'),
         info: hsl('--info'),
-        // Нейтрали обсидиан (GGG-84). Имена graphite-* сохранены для совместимости.
-        graphite: {
-          950: '#07080A',
-          900: '#07080A',
-          850: '#111318',
-          800: '#161920',
-          700: '#1C2028',
-          600: '#2A303A',
-          500: '#66707E',
-          400: '#9AA3AF',
-          300: '#C3C9D1',
-          200: '#DDE1E6',
-          100: '#F2F4F7',
-        },
-        lime: {
-          700: '#4F7208',
-          600: '#7FA812',
-          500: '#C8F53B',
-          400: '#D6F76A',
-          300: '#E3FA97',
-          200: '#F0FDCB',
-        },
       },
-      borderRadius: {
-        sm: '0.5rem',
-        md: '0.625rem',
-        lg: 'var(--radius)',
-        xl: '1rem',
-      },
+      // Радиус 0 для всех компонентов; круглые элементы (аватар, точка) — `rounded-full`.
+      borderRadius: { none: '0', sm: '0', md: '0', lg: '0', xl: '0', '2xl': '0' },
       fontFamily: {
         sans: ['var(--font-sans)', 'Inter', 'system-ui', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
-      boxShadow: {
-        sm: '0 1px 2px rgba(0,0,0,.4)',
-        md: '0 4px 12px rgba(0,0,0,.45)',
-        lg: '0 12px 32px rgba(0,0,0,.55)',
-        glow: '0 0 0 1px rgba(200,245,59,.5), 0 0 24px rgba(200,245,59,.16)',
+      fontSize: {
+        // Olympiq: H1 90/90, H2 52/52 (на mobile — clamp), body 20/30, nav 16, button 18, data-label 14.
+        display: [
+          'clamp(2.75rem, 1.2rem + 7.4vw, 5.625rem)',
+          { lineHeight: '1', fontWeight: '700' },
+        ],
+        h2: ['clamp(2rem, 1rem + 4vw, 3.25rem)', { lineHeight: '1', fontWeight: '700' }],
+        'body-lg': [
+          'clamp(1.125rem, 1.05rem + 0.35vw, 1.25rem)',
+          { lineHeight: '1.5', fontWeight: '500' },
+        ],
+        'num-md': ['clamp(2rem, 1.4rem + 2.6vw, 3rem)', { lineHeight: '1', fontWeight: '700' }],
+        'num-xl': ['clamp(4rem, 2rem + 8vw, 7.5rem)', { lineHeight: '1', fontWeight: '700' }],
       },
-      minHeight: { touch: '44px' },
+      letterSpacing: { label: '2.8px' },
+      boxShadow: { DEFAULT: 'none', sm: 'none', md: 'none', lg: 'none', xl: 'none', '2xl': 'none' },
+      minHeight: { touch: '44px', button: '46px' },
       minWidth: { touch: '44px' },
-      keyframes: {
-        'pulse-lock': { '0%,100%': { opacity: '1' }, '50%': { opacity: '.55' } },
-        shimmer: { '100%': { transform: 'translateX(100%)' } },
-      },
-      animation: {
-        'pulse-lock': 'pulse-lock 1.2s ease-in-out infinite',
-        shimmer: 'shimmer 1.4s infinite',
-      },
+      keyframes: { shimmer: { '100%': { transform: 'translateX(100%)' } } },
+      animation: { shimmer: 'shimmer 1.4s infinite' },
     },
   },
 };

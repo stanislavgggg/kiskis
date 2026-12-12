@@ -5,7 +5,13 @@ import { getLocale } from 'next-intl/server';
 import { Toaster } from '@/components/ui/toast';
 import './globals.css';
 
-const sans = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-sans' });
+// Inter с осью opsz = «Inter Display» на крупных кеглях (font-optical-sizing: auto в globals.css).
+const sans = Inter({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-sans',
+  axes: ['opsz'],
+});
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const locale = await getLocale();

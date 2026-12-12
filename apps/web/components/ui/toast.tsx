@@ -11,7 +11,7 @@ export function Toaster() {
       style={{ zIndex: 70 }}
       toastOptions={{
         classNames: {
-          toast: 'border border-border bg-card text-card-foreground shadow-lg rounded-lg',
+          toast: 'border border-border bg-card text-card-foreground rounded-none',
           description: 'text-muted-foreground',
         },
       }}

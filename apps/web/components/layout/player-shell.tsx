@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { Medal, ScrollText, Trophy } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { Wordmark } from '@/components/brand/wordmark';
-import { Button } from '@/components/ui/button';
 import { auth } from '@/server/auth/auth';
 import { NavLink } from './nav-link';
 import { SiteFooter } from './site-footer';
@@ -26,64 +25,78 @@ const ITEMS = [
   { href: '/rules', key: 'rules', Icon: ScrollText },
 ] as const;
 
-/** Mobile-first: нижний таб-бар (<md) + верхнее меню (≥md); профиль — в хедере. */
+/**
+ * Каркас игрока в стиле Olympiq: рамка 1200px на линиях сетки, шапка 64px (логотип | навигация | лаймовый
+ * «Sign in» / аватар во всю высоту справа), футер на линиях. <md — нижний таб-бар вместо меню в шапке.
+ * Содержимое экранов — колонка 768px с отступами; экраны на всю ширину рамки (главная) рисуют свою сетку.
+ */
 export async function PlayerShell({ children }: { children: ReactNode }) {
   const t = await getTranslations();
   const user = await headerUser();
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-screen-md items-center justify-between px-4 md:px-6">
-          <Link href="/tournaments" aria-label={t('common.appName')}>
+      <header className="sticky top-0 z-40 border-b bg-background">
+        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-stretch border-x">
+          <Link
+            href="/tournaments"
+            aria-label={t('common.appName')}
+            className="flex items-center border-r px-4 hover:bg-olive md:px-6"
+          >
             <Wordmark name={t('common.appName')} />
           </Link>
-          <nav aria-label={t('nav.menu')} className="hidden items-center gap-1 md:flex">
+          <nav aria-label={t('nav.menu')} className="hidden items-stretch md:flex">
             {ITEMS.map(({ href, key }) => (
               <NavLink
                 key={key}
                 href={href}
-                className="inline-flex min-h-touch items-center rounded-lg px-3 text-sm font-semibold text-muted-foreground hover:bg-accent"
+                className="flex items-center border-r px-6 text-base font-semibold text-foreground hover:bg-olive"
                 activeClassName="text-primary"
               >
                 {t(`nav.${key}`)}
               </NavLink>
             ))}
           </nav>
-          {user ? (
-            <NavLink
-              href="/profile"
-              data-testid="header-avatar"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line-strong bg-secondary text-sm font-semibold text-foreground hover:bg-accent"
-              activeClassName="border-primary"
-            >
-              <span aria-hidden>{user.initial}</span>
-              <span className="sr-only">{t('nav.profile')}</span>
-            </NavLink>
-          ) : (
-            <Button asChild variant="secondary" size="sm" className="min-h-touch">
-              <Link href="/signin" data-testid="header-signin">
+          <div className="ml-auto flex items-stretch">
+            {user ? (
+              <NavLink
+                href="/profile"
+                data-testid="header-avatar"
+                className="flex w-16 items-center justify-center border-l bg-background text-lg font-bold text-foreground hover:bg-olive"
+                activeClassName="bg-primary text-primary-foreground hover:bg-primary-hover"
+              >
+                <span aria-hidden>{user.initial}</span>
+                <span className="sr-only">{t('nav.profile')}</span>
+              </NavLink>
+            ) : (
+              <Link
+                href="/signin"
+                data-testid="header-signin"
+                className="flex items-center bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground md:px-9 md:text-lg"
+              >
                 {t('nav.signIn')}
               </Link>
-            </Button>
-          )}
+            )}
+          </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-screen-md flex-1 px-4 pb-10 pt-6 md:px-6">
-        {children}
+      <main className="mx-auto w-full max-w-[1200px] flex-1 border-x">
+        <div className="mx-auto w-full max-w-screen-md px-4 pb-10 pt-6 md:px-6 md:pt-10">
+          {children}
+        </div>
       </main>
       <div className="pb-16 md:pb-0">
         <SiteFooter />
       </div>
       <nav
         aria-label={t('nav.menu')}
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t bg-background/95 backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t bg-background md:hidden"
       >
         {ITEMS.map(({ href, key, Icon }) => (
           <NavLink
             key={key}
             href={href}
-            className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold text-muted-foreground"
-            activeClassName="text-primary"
+            className="flex min-h-14 flex-col items-center justify-center gap-0.5 border-r text-xs font-semibold text-muted-foreground last:border-r-0"
+            activeClassName="bg-olive text-primary"
           >
             <Icon aria-hidden className="h-5 w-5" />
             {t(`nav.${key}`)}

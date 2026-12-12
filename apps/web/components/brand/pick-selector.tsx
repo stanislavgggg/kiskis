@@ -47,7 +47,7 @@ export function PickSelector({
             key={o.id}
             className={cn(
               'relative flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-lg border bg-card px-2 py-2 text-center transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background',
-              selected ? 'border-primary text-primary shadow-glow' : 'border-input hover:bg-accent',
+              selected ? 'border-primary bg-olive text-primary' : 'border-input hover:bg-accent',
               disabled && 'cursor-not-allowed opacity-50',
             )}
           >

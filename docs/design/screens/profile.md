@@ -1,39 +1,38 @@
-# Профиль `/profile` — спека
+# Профиль `/profile` — спека под Olympiq
 
-Реализация: Frontend Coder (GGG-82.4). Данные — существующие эндпоинты профиля; кошелёк USDT нужен **только** для ручной выплаты админом, автоматизации нет.
+Реализация: Frontend Coder (GGG-82.4). Данные — существующие эндпоинты; USDT-кошелёк нужен только для **ручной** выплаты админом.
 
-## Что в MVP (реализуется сейчас)
+## Композиция (на линиях сетки, без карточек в карточках)
 ```
-┌──────────────────────────────┐
-│ (Аватар-инициал 64px)  Name  │  ← displayName или «Player #XXXXXX»; email muted; «Member since …»
-│                  [Edit profile]│ ← фокус на поле Display name
-├ Overview · Wallet · Pick History ┤  ← вкладки (Tabs); только существующие разделы MVP
-│ Overview: «My tournaments» (список entry-card: название, статус ALIVE/ELIMINATED/WINNER, раунд),
-│           «Prizes» (payout-card: сумма gold, статус PENDING/PAID, paidAt)
-│ Wallet:   USDT address + подсказка (формат), [Save], «Saved»
-│ Pick History: прогнозы по раундам (если эндпоинта нет — вкладка не показывается)
-│ [Sign out]
-└──────────────────────────────┘
+┌ Заголовок-ячейка: [аватар-квадрат 64px, инициал] Name (H2) · email muted · «Member since …»   [Edit profile] ┐
+├ Tabs: Overview | Wallet | Pick History  (активный — лаймовый текст + подчёркивание 2px, без пилюль) ┤
+│ Overview: LineGrid 3 колонки (1 на mobile) — статистика в ячейках:
+│   [ Tournaments  12 ] [ Alive now  2 ] [ Best round  7 ]  ← число 48px tabular-nums, подпись muted
+│   «My tournaments» — GridRow: название · label-data статус · раунд · кнопка «Open»
+│   «Prizes» — GridRow: сумма USDT (белая/лайм) · статус PENDING/PAID · paidAt
+│ Wallet:   ячейка: поле USDT + подсказка, [Save], «Saved»
+│ Pick History: строки по раундам (если эндпоинта нет — вкладка скрыта)
+└ [Sign out] (secondary) ─────────────────────────────────────┘
 ```
-- Структура держится отступами, разделителями и типографикой: **нет сетки одинаковых карточек-метрик**. Overview — два блока-раздела с заголовками (H3), строки списков с `border-b`, без вложенных карточек.
-- Вкладки скрываются, если данных нет (никаких пустых заглушек).
-- Gold — только суммы призов. Статусы — иконка + текст (`StatusBadge`).
+- Показываем только реальные метрики, которые считает существующий API; нет данных — ячейки нет.
+- Вкладки без данных скрываются.
 
-## Phase 2 — НЕ реализуется сейчас (перенос в GGG-59 / GGG-58)
-Level & EXP (вкладка, кольцо прогресса вокруг аватара, «All steps», EXP History, Level 0 welcome-модалка), LP-очки и пилюля LVL в шапке, колокольчик уведомлений, Achievements, Points History, Active Limits, Challenges-сводка, «This Season», чип «New», «Repeatable»/«Resets daily». Прототип (`?view=profile|level|welcome`) — референс стиля для будущей реализации; при реализации пройти чеклист заново (группы «Predictions/Profile» — обычные H3, не mono-uppercase; «Next quest / Quests left» — строки, не вложенные карточки).
+## Удалено
+Gold на суммах призов · скруглённые карточки entry-card/payout-card (теперь строки) · кольцо прогресса вокруг аватара · Level & EXP, LP/LVL, Achievements, Challenges, Points/EXP History, «This Season», чипы «New/Repeatable» — Phase 2 (GGG-58/59), не делаем.
 
-## Тексты (существующие ключи `profile.*` сохраняются)
-Новые: `memberSince` «Member since {date}», `editProfile` «Edit profile», `tabOverview` «Overview», `tabWallet` «Wallet», `tabPicks` «Pick history», `anonymousName` «Player #{id}».
+## Тексты (`profile.*`)
+Существующие сохраняются; новые: `memberSince`, `editProfile`, `tabOverview`, `tabWallet`, `tabPicks`, `anonymousName`, `statTournaments`, `statAlive`, `statBestRound`.
 
 ## Состояния
-| loading | skeleton: аватар + 2 строки + список (по форме) |
-| empty | «No tournaments yet» / «Join one and your picks will show up here.» + CTA «Browse tournaments» (`profile.emptyTitle/emptyBody/browseTournaments`) |
-| error | `ErrorState` «We couldn't load your profile» + Try again (`profile-error`) |
-| guest | `profile-sign-in`: «Sign in to see your profile» + кнопка «Sign in» |
-| banned | `banned-notice`, формы disabled, данные видны |
-| eliminated | в entry-card — статус «Out» (danger минимальный), CTA «See leaderboard», без «you lost» |
-| wallet invalid / saved | inline-ошибка Zod под полем / «Saved» success |
-| mobile | вкладки — горизонтальный скролл без обрезания фокуса; аватар 56 px; кнопки на всю ширину |
+| loading | skeleton: заголовок-ячейка + 3 ячейки статистики + 2 строки |
+| empty | «No tournaments yet» / «Join one and your picks will show up here.» + «Browse tournaments» |
+| error | `ErrorState` «We couldn't load your profile» + Try again |
+| guest | «Sign in to see your profile» + лаймовая кнопка «Sign in» |
+| banned | `banned-notice` (danger-рамка + иконка), формы disabled, данные видны |
+| eliminated | в строке турнира статус «Out» (danger-текст + иконка), CTA «See leaderboard»; без «you lost» |
+| deadline passed | в строке турнира «Picks closed» (muted) |
+| wallet invalid / saved | inline-ошибка под полем / «Saved» (success) |
+| mobile | статистика — 1 колонка, tabs со скроллом, аватар 56 px, кнопки на всю ширину |
 
 ## Что сохранить (data-testid)
 `profile-page`, `profile-form`, `display-name-input`, `public-name`, `wallet-section`, `wallet-input`, `wallet-needed`, `profile-save`, `entries-section`, `entry-card`, `payout-card`, `no-payouts`, `banned-notice`, `profile-error`, `profile-sign-in`, `sign-out`.

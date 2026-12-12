@@ -1,15 +1,13 @@
 import { cn } from '@/lib/utils';
 
+/** Вордмарк: «Last» белым + «Pick» лаймом, значок-мишень (кольцо + точка — круглые элементы допустимы при radius 0). */
 export function Wordmark({ name = 'LastPick', className }: { name?: string; className?: string }) {
   const idx = name.indexOf('Pick');
   const head = idx > 0 ? name.slice(0, idx) : name;
   const tail = idx > 0 ? name.slice(idx) : '';
   return (
     <span
-      className={cn(
-        'inline-flex items-center gap-2 text-lg font-extrabold tracking-tight',
-        className,
-      )}
+      className={cn('inline-flex items-center gap-2 text-xl font-bold tracking-tight', className)}
     >
       <span
         aria-hidden

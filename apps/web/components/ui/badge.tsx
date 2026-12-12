@@ -4,7 +4,7 @@ import { CheckCircle2, Crown, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const badgeVariants = cva(
-  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold',
+  'inline-flex items-center gap-1 rounded-none border px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.12em]',
   {
     variants: {
       variant: {
@@ -14,9 +14,8 @@ const badgeVariants = cva(
         danger: 'border-destructive/40 bg-destructive/10 text-destructive',
         warning: 'border-warning/40 bg-warning/10 text-warning',
         info: 'border-info/40 bg-info/10 text-info',
-        // Призы/бонусы — единственное место для gold.
-        gold: 'border-gold/40 bg-gold/10 text-gold',
-        winner: 'border-primary/60 bg-primary/15 text-primary shadow-glow',
+        // Победитель: сплошной лайм (состояние), без glow.
+        winner: 'border-primary bg-primary text-primary-foreground',
       },
     },
     defaultVariants: { variant: 'default' },
