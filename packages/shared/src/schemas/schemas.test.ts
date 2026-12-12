@@ -7,10 +7,14 @@ import {
   publicHomeMatchSchema,
   publicLeaderboardTopResponseSchema,
   publicLeaderboardTopRowSchema,
+  publicNextDeadlineResponseSchema,
   publicResultItemSchema,
   publicResultsQuerySchema,
+  publicRunningTournamentsQuerySchema,
+  publicRunningTournamentsResponseSchema,
   publicStatsResponseSchema,
   publicUpcomingQuerySchema,
+  publicUpcomingResponseSchema,
 } from './public';
 
 describe('patchMeBodySchema', () => {
@@ -190,5 +194,111 @@ describe('public home schemas (API_CONTRACT §4.1)', () => {
     };
     expect(publicStatsResponseSchema.safeParse(s).success).toBe(true);
     expect(publicStatsResponseSchema.safeParse({ ...s, prizePool: '250' }).success).toBe(false);
+  });
+  it('nested tournament/round and wrappers are strict (GGG-162)', () => {
+    expect(
+      publicHomeMatchSchema.safeParse({
+        ...match,
+        tournament: { ...match.tournament, prizePool: '1.00' },
+      }).success,
+    ).toBe(false);
+    expect(
+      publicHomeMatchSchema.safeParse({ ...match, round: { ...match.round, status: 'PENDING' } })
+        .success,
+    ).toBe(false);
+    expect(publicUpcomingResponseSchema.safeParse({ items: [], nextCursor: null }).success).toBe(
+      false,
+    );
+    const nd = {
+      item: {
+        tournament: {
+          id: 't1',
+          slug: 'seed',
+          name: 'Seed',
+          sport: 'FOOTBALL',
+          status: 'RUNNING',
+          prizePool: '50.00',
+          asset: 'USDT',
+          aliveCount: 2,
+          totalCount: 2,
+        },
+        round: { id: 'r2', index: 2, lockAt: '2027-03-10T14:00:00.000Z', postponedAt: null },
+        matches: [],
+      },
+    };
+    expect(publicNextDeadlineResponseSchema.safeParse(nd).success).toBe(true);
+    expect(publicNextDeadlineResponseSchema.safeParse({ item: null }).success).toBe(true);
+    expect(
+      publicNextDeadlineResponseSchema.safeParse({
+        item: { ...nd.item, tournament: { ...nd.item.tournament, prizePerWinner: '1.00' } },
+      }).success,
+    ).toBe(false);
+    expect(
+      publicNextDeadlineResponseSchema.safeParse({
+        item: { ...nd.item, round: { ...nd.item.round, needsAdminDecision: false } },
+      }).success,
+    ).toBe(false);
+    expect(publicNextDeadlineResponseSchema.safeParse({ ...nd, extra: 1 }).success).toBe(false);
+  });
+
+  it('running tournaments: query, RUNNING only, strict, empty state', () => {
+    expect(publicRunningTournamentsQuerySchema.parse({})).toEqual({ limit: 6 });
+    expect(publicRunningTournamentsQuerySchema.parse({ limit: '12' })).toEqual({ limit: 12 });
+    expect(publicRunningTournamentsQuerySchema.safeParse({ limit: '13' }).success).toBe(false);
+    expect(publicRunningTournamentsQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
+    expect(publicRunningTournamentsQuerySchema.safeParse({ status: 'OPEN' }).success).toBe(false);
+    const t = {
+      id: 't1',
+      slug: 'seed-running',
+      name: 'Seed Running',
+      sport: 'FOOTBALL',
+      status: 'RUNNING',
+      startAt: '2027-03-08T12:00:00.000Z',
+      prizePool: '50.00',
+      asset: 'USDT',
+      aliveCount: 2,
+      totalCount: 2,
+      nextLockAt: '2027-03-10T14:00:00.000Z',
+    };
+    expect(publicRunningTournamentsResponseSchema.safeParse({ items: [] }).success).toBe(true);
+    expect(publicRunningTournamentsResponseSchema.safeParse({ items: [t] }).success).toBe(true);
+    expect(
+      publicRunningTournamentsResponseSchema.safeParse({ items: [{ ...t, nextLockAt: null }] })
+        .success,
+    ).toBe(true);
+    for (const status of ['DRAFT', 'OPEN', 'FINISHED']) {
+      expect(
+        publicRunningTournamentsResponseSchema.safeParse({ items: [{ ...t, status }] }).success,
+      ).toBe(false);
+    }
+    expect(
+      publicRunningTournamentsResponseSchema.safeParse({ items: [{ ...t, prizePool: '50' }] })
+        .success,
+    ).toBe(false);
+    for (const extra of ['rounds', 'winners', 'endAt', 'userId', 'email']) {
+      expect(
+        publicRunningTournamentsResponseSchema.safeParse({ items: [{ ...t, [extra]: 'x' }] })
+          .success,
+      ).toBe(false);
+    }
+    expect(
+      publicRunningTournamentsResponseSchema.safeParse({ items: Array(13).fill(t) }).success,
+    ).toBe(false);
+    expect(
+      publicRunningTournamentsResponseSchema.safeParse({ items: [], nextCursor: null }).success,
+    ).toBe(false);
+  });
+
+  it('stats: strict (GGG-162)', () => {
+    const s = {
+      players: 8,
+      alivePlayers: 2,
+      activeTournaments: 3,
+      prizePool: '250.00',
+      prizesPaid: '0.00',
+      asset: 'USDT',
+      featuredTournamentId: null,
+    };
+    expect(publicStatsResponseSchema.safeParse({ ...s, totalUsers: 9 }).success).toBe(false);
   });
 });
